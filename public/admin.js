@@ -5,16 +5,13 @@ export const adminViews = {
   years: ["Academic Years", "Set up the years used to organize exams and enrollments."],
   grades: ["Grades & Sections", "Expand a grade to see its students by section."],
   teachers: ["Teachers", "Assign subjects and classes, and prepare staff access."],
-  imports: ["Students & Imports", "Review the student roster and preview imports before saving."],
+  imports: ["Teacher Imports", "Preview teacher roster changes before saving."],
   exams: ["Exams", "Schedule exams, generate section QR codes, and issue private student codes."],
   results: ["Recordings & Results", "Access current exam results and export submission and marking data."],
   archive: ["Archive", "Find closed exams and export their results."],
 };
 
-const formats = {
-  teachers: ["teacher ID", "full name", "school email"],
-  students: ["student ID", "full name", "academic year", "grade", "section"],
-};
+const teacherHeaders = ["teacher ID", "full name", "school email"];
 
 function parseCsv(text) {
   const rows = [];
@@ -105,7 +102,6 @@ export async function mountAdmin(container, action, refreshRoster) {
     </section>
     <section data-admin-view="imports" hidden>
       <form id="import-form">
-        <label>Roster type<select name="kind"><option value="teachers">Teachers</option><option value="students">Students</option></select></label>
         <label>Roster file<input name="file" type="file" accept=".csv,.xlsx" required></label>
         <button class="secondary" type="button" id="template">Download CSV Template</button>
         <button class="primary">Preview Import</button>
@@ -457,8 +453,7 @@ export async function mountAdmin(container, action, refreshRoster) {
   const confirmImport = get("confirm-import");
   importForm.addEventListener("change", () => { confirmImport.hidden = true; staged = undefined; });
   get("template").addEventListener("click", () => {
-    const kind = importForm.elements.kind.value;
-    saveCsv(`uips-${kind}-template.csv`, [], formats[kind]);
+    saveCsv("uips-teachers-template.csv", [], teacherHeaders);
   });
   importForm.addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -466,46 +461,38 @@ export async function mountAdmin(container, action, refreshRoster) {
     confirmImport.hidden = true;
     try {
       const file = importForm.elements.file.files[0];
-      const kind = importForm.elements.kind.value;
       if (file.size > 2_000_000) throw new Error("Choose a roster file smaller than 2 MB.");
       const cells = /\.xlsx$/i.test(file.name) ? await readXlsx(file) : parseCsv(await file.text());
       const clean = cells.map((row) => row.map((cell) => String(cell ?? "").trim()));
       const [header, ...body] = clean;
-      if (!header || !formats[kind].every((field, index) => header[index]?.toLowerCase() === field.toLowerCase())) {
+      if (!header || !teacherHeaders.every((field, index) => header[index]?.toLowerCase() === field.toLowerCase())) {
         throw new Error("The headers do not match the roster template.");
       }
       const seen = new Set();
       let invalid = false;
-      const yearIds = new Map(catalog.years.map((year) => [year.label, year.id]));
-      const existing = kind === "teachers" ? catalog.teachers : catalog.students;
+      const existing = catalog.teachers;
       const rows = [];
       const preview = [];
       for (const [index, cells] of body.entries()) {
         if (!cells.some(Boolean)) continue;
-        const [id, name, third, grade, section] = cells;
-        const email = third?.toLowerCase() || null;
-        const key = kind === "teachers" ? id : `${id}|${third}`;
-        let error = !id || !name ? "ID and name are required." : seen.has(key) ? "Duplicate ID in file." : "";
-        if (!error && kind === "teachers" && email) {
+        const [id, name, schoolEmail] = cells;
+        const email = schoolEmail?.toLowerCase() || null;
+        let error = !id || !name ? "ID and name are required." : seen.has(id) ? "Duplicate ID in file." : "";
+        if (!error && email) {
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) error = "School email is invalid.";
           if (seen.has(email) || existing.some((t) => t.email === email && t.id !== id)) error = "Email is already used.";
           seen.add(email);
         }
-        if (!error && kind === "students" && (!yearIds.has(third) ||
-            !catalog.sections.some((entry) => entry.grade === grade && entry.section === section))) {
-          error = "Year, grade, or section does not match school labels.";
-        }
-        seen.add(key);
-        const update = kind === "teachers" ? existing.some((t) => t.id === id)
-          : existing.some((s) => s.number === id && s.year === yearIds.get(third));
+        seen.add(id);
+        const update = existing.some((teacher) => teacher.id === id);
         preview.push(`Row ${index + 2} · ${name || "Unnamed"} · ${error || (update ? "Update" : "Add")}`);
         if (error) invalid = true;
-        rows.push(kind === "teachers" ? { id, name, email } : { id, name, year: third, grade, section });
+        rows.push({ id, name, email });
       }
       list("import-preview", preview, (item, line) => { item.textContent = line; });
       if (!rows.length || rows.length > 1000) throw new Error("A file must contain 1–1,000 roster rows.");
       if (invalid) throw new Error("Correct the highlighted rows in the file and preview it again.");
-      staged = { kind, rows };
+      staged = rows;
       confirmImport.hidden = false;
       report(`${rows.length} rows ready to import.`);
     } catch (error) { report(error.message); }
@@ -514,7 +501,7 @@ export async function mountAdmin(container, action, refreshRoster) {
     if (!staged) return;
     confirmImport.disabled = true;
     try {
-      if (await op("import_" + staged.kind, staged.rows, "Roster imported.")) {
+      if (await op("import_teachers", staged, "Roster imported.")) {
         staged = undefined;
         confirmImport.hidden = true;
         get("import-preview").replaceChildren();

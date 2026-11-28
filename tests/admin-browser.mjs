@@ -55,7 +55,8 @@ try {
   await page.getByRole("button", { name: "Teachers", exact: true }).click();
   await page.getByText("Mrs. Fictional · Email not available", { exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Send Invitation", exact: true }).count(), 0);
-  await page.getByRole("button", { name: "Students & Imports", exact: true }).click();
+  await page.getByRole("button", { name: "Teacher Imports", exact: true }).click();
+  assert.equal(await page.getByLabel("Roster type").count(), 0);
   await page.getByLabel("Roster file").setInputFiles({
     name: "fictional-teachers.csv", mimeType: "text/csv",
     buffer: Buffer.from('teacher ID,full name,school email\nT01,"Fictional, Teacher",FICTIONAL@EXAMPLE.INVALID'),
