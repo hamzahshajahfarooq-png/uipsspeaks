@@ -16,7 +16,7 @@ try {
     ],
     teachers: [{ id: "T02", name: "Mrs. Fictional", email: null }], assignments: [],
     students: [
-      { year: "year-fixture", section, number: "001", name: "Fictional First" },
+      { year: "year-fixture", section, number: "001", name: "محمد علي" },
       { year: "year-fixture", section: "another-section", number: "002", name: "Fictional Second" },
     ],
     exams: [{
@@ -44,11 +44,13 @@ try {
   await page.getByRole("heading", { name: "Administrator Dashboard" }).waitFor();
   await page.getByRole("button", { name: "Grades & Sections", exact: true }).click();
   await page.getByText("Grade 1 · 1 student", { exact: true }).click();
-  await page.getByText("Fictional First · 001", { exact: true }).waitFor();
-  assert.equal(await page.getByText("Fictional Second · 002", { exact: true }).isVisible(), false);
+  const firstGrade = page.getByRole("table", { name: "Grade 1 students" });
+  await firstGrade.getByRole("columnheader", { name: "ESIS number" }).waitFor();
+  await firstGrade.getByRole("row", { name: "Mohammed Ali 001 Section A" }).waitFor();
+  assert.equal(await page.getByRole("row", { name: "Fictional Second 002 Section A" }).isVisible(), false);
   await page.getByText("Grade 2 · 1 student", { exact: true }).click();
-  await page.getByText("Fictional Second · 002", { exact: true }).waitFor();
-  assert.equal(await page.getByText("Fictional First · 001", { exact: true }).isVisible(), false);
+  await page.getByRole("row", { name: "Fictional Second 002 Section A" }).waitFor();
+  assert.equal(await firstGrade.isVisible(), false);
   assert.equal(await page.getByRole("button", { name: "Add Section", exact: true }).count(), 0);
   await page.getByRole("button", { name: "Teachers", exact: true }).click();
   await page.getByText("Mrs. Fictional · Email not available", { exact: true }).waitFor();

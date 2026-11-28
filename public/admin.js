@@ -1,4 +1,5 @@
 import { readXlsx, qrImage, writeResultsXlsx } from "/vendor/admin-tools.js";
+import { englishStudentName } from "/student-name.js";
 
 export const adminViews = {
   years: ["Academic Years", "Set up the years used to organize exams and enrollments."],
@@ -86,6 +87,7 @@ export async function mountAdmin(container, action, refreshRoster) {
     </section>
     <section data-admin-view="grades" hidden>
       <label>Academic year<select id="grade-year"></select></label>
+      <p class="grade-note">English spellings are transliterations. Use the ESIS number to verify a student’s identity.</p>
       <div id="grade-roster" class="grade-roster"></div>
     </section>
     <section data-admin-view="teachers" hidden>
@@ -203,23 +205,31 @@ export async function mountAdmin(container, action, refreshRoster) {
       const total = sections.reduce((count, section) => count + (students.get(section.id)?.length ?? 0), 0);
       summary.textContent = `${grade} · ${total} ${total === 1 ? "student" : "students"}`;
       group.append(summary);
-      for (const section of sections) {
-        const heading = document.createElement("h3");
-        heading.textContent = section.section;
-        const roster = document.createElement("ul");
-        for (const student of students.get(section.id) ?? []) {
-          const row = document.createElement("li");
-          row.dir = "auto";
-          row.textContent = `${student.name} · ${student.number}`;
-          roster.append(row);
-        }
-        if (!roster.childElementCount) {
-          const empty = document.createElement("li");
-          empty.textContent = "No students enrolled for this year.";
-          roster.append(empty);
-        }
-        group.append(heading, roster);
+      const table = document.createElement("table");
+      table.className = "grade-table";
+      table.setAttribute("aria-label", `${grade} students`);
+      const headers = table.createTHead().insertRow();
+      for (const heading of ["Student name", "ESIS number", "Section"]) {
+        const cell = document.createElement("th");
+        cell.scope = "col";
+        cell.textContent = heading;
+        headers.append(cell);
       }
+      const body = table.createTBody();
+      for (const section of sections) {
+        for (const student of students.get(section.id) ?? []) {
+          const row = body.insertRow();
+          row.insertCell().textContent = englishStudentName(student.name);
+          row.insertCell().textContent = student.number;
+          row.insertCell().textContent = section.section;
+        }
+      }
+      if (!total) {
+        const cell = body.insertRow().insertCell();
+        cell.colSpan = 3;
+        cell.textContent = "No students enrolled for this year.";
+      }
+      group.append(table);
       return group;
     }));
   }
