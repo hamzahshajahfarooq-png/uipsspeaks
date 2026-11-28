@@ -1,12 +1,12 @@
 .staff-body {
-  --workspace-ink: #183531;
-  --workspace-muted: #4b655f;
-  --workspace-line: #dce8e2;
-  --workspace-fill: #f2f7f4;
+  --workspace-ink: #19374e;
+  --workspace-muted: #4c6070;
+  --workspace-line: #dde5ea;
+  --workspace-fill: #f1f5f7;
   display: block;
   padding: 0;
   color: var(--workspace-ink);
-  background: #f5f8f5;
+  background: #f5f7f9;
 }
 
 .workspace-top {
@@ -29,16 +29,7 @@
   color: var(--workspace-ink);
   font-weight: 750;
 }
-.workspace-brand span {
-  display: grid;
-  place-items: center;
-  width: 2.15rem;
-  height: 2.15rem;
-  border-radius: .6rem;
-  background: #135c4e;
-  color: white;
-  font-weight: 800;
-}
+.workspace-brand .school-logo { width: 5.25rem; }
 .workspace-account { display: flex; align-items: center; gap: .75rem; color: var(--workspace-muted); font-size: .86rem; }
 .workspace-account button { min-height: 2.75rem; padding: .35rem .7rem; white-space: nowrap; }
 
@@ -50,11 +41,11 @@
   background: #fff;
   border: 1px solid var(--workspace-line);
   border-radius: 1.35rem;
-  box-shadow: 0 1.2rem 2.2rem #1a492210;
+  box-shadow: 0 1.2rem 2.2rem #19374e12;
 }
 .sign-in-panel h1 { font-size: clamp(2.1rem, 5vw, 3.2rem); letter-spacing: -.055em; }
 .sign-in-panel form button { margin-block-end: .35rem; }
-.workspace-kicker { color: #216551; font-weight: 750; letter-spacing: .07em; font-size: .76rem; margin: 0 0 .62rem; text-transform: uppercase; }
+.workspace-kicker { color: #745328; font-weight: 750; letter-spacing: .07em; font-size: .76rem; margin: 0 0 .62rem; text-transform: uppercase; }
 .workspace-subtitle { color: var(--workspace-muted); margin-block: .55rem 0; line-height: 1.5; }
 .staff-shell > #status:empty { display: none; }
 .staff-shell > #status { max-width: 31rem; margin-inline: auto; color: #524518; }
@@ -81,23 +72,23 @@
   text-align: start;
   min-height: 2.75rem;
   padding: .6rem .72rem;
-  color: #264940;
+  color: #274960;
   background: transparent;
   border-color: transparent;
   font-weight: 630;
   transition: background-color 140ms, border-color 140ms, transform 120ms;
 }
 .workspace-sidebar button:hover { background: var(--workspace-fill); }
-.workspace-sidebar button[aria-current="page"] { background: #e1f0e2; color: #124e3c; border-color: #cde6cf; }
+.workspace-sidebar button[aria-current="page"] { background: #f2e8d6; color: #563b17; border-color: #dec9a5; }
 .workspace-heading {
   padding: clamp(1.35rem, 3vw, 2.3rem);
   margin-block-end: 1rem;
   border-radius: 1.25rem;
-  background: #153d33;
-  color: #f7fffa;
+  background: #17394f;
+  color: #f8fcff;
 }
-.workspace-heading .workspace-kicker { color: #a9d9c3; }
-.workspace-heading .workspace-subtitle { color: #dfefe5; }
+.workspace-heading .workspace-kicker { color: #f0d8ab; }
+.workspace-heading .workspace-subtitle { color: #deebf2; }
 .workspace-heading h1 { font-size: clamp(2.1rem, 5vw, 3.45rem); letter-spacing: -.06em; overflow-wrap: anywhere; }
 
 .workspace-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin-block-end: 1rem; }
@@ -113,7 +104,7 @@
 .metric strong { font-size: clamp(1.5rem, 4vw, 2.3rem); line-height: 1; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
 .metric span { color: var(--workspace-muted); font-size: .85rem; font-weight: 650; }
 .metric:nth-child(3) { background: #fbf4df; border-color: #e9ddbb; }
-.metric:nth-child(4) { background: #e9f3e3; border-color: #d7e8d3; }
+.metric:nth-child(4) { background: #e8f1f7; border-color: #d6e3ec; }
 
 .workspace-panel, #admin { padding: clamp(1rem, 2.1vw, 1.65rem); border: 1px solid var(--workspace-line); border-radius: 1rem; background: #fff; }
 .workspace-panel + .workspace-panel:not([hidden]) { margin-block-start: 1rem; }
@@ -125,7 +116,7 @@
 .workspace-panel-heading { display: flex; justify-content: space-between; align-items: center; margin-block-end: 1rem; }
 #totals { margin: .35rem 0 0; color: var(--workspace-muted); font-size: .86rem; }
 .workspace-panel .filters { padding: .9rem; border-radius: .7rem; background: var(--workspace-fill); grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); }
-.workspace-panel .filters label { color: #324f49; font-size: .8rem; font-weight: 650; }
+.workspace-panel .filters label { color: #374f61; font-size: .8rem; font-weight: 650; }
 .workspace-panel .filters select { min-height: 2.75rem; }
 #students.student-list { list-style: none; padding: 0; margin-block-end: 0; }
 #students.student-list li {
@@ -152,7 +143,7 @@
 #admin form { max-width: 38rem; }
 #admin ul { padding-inline-start: 1.2rem; line-height: 1.55; }
 #admin li { margin-block: .25rem; overflow-wrap: anywhere; }
-#admin input, #admin select, #admin textarea, .workspace-panel input, .workspace-panel select, .workspace-panel textarea { border-color: #aabeb4; }
+#admin input, #admin select, #admin textarea, .workspace-panel input, .workspace-panel select, .workspace-panel textarea { border-color: #a7b9c5; }
 
 .workspace-content > :not([hidden]), #admin > [data-admin-view]:not([hidden]) {
   animation: panel-in 190ms cubic-bezier(.18,.75,.24,1) both;

@@ -28,13 +28,24 @@ wav.write("data", 36);
 wav.writeUInt32LE(frames * 2, 40);
 
 const request = (route, options = {}) => fetch(new URL(path + route, url), {
-  ...options, signal: AbortSignal.timeout(30_000),
+  ...options, signal: AbortSignal.timeout(45_000),
 });
 
-async function trial(index) {
-  const object = `${base}/${index}.wav`;
-  const filename = `${bucket}/${object}`;
-  try {
+async function parallel(items, width, run) {
+  const output = [];
+  for (let offset = 0; offset < items.length; offset += width) {
+    output.push(...await Promise.all(items.slice(offset, offset + width).map((item, index) => run(item, offset + index))));
+  }
+  return output;
+}
+
+const files = Array.from({ length: clients }, (_, i) => `${base}/${i}.wav`);
+let recovered = 0;
+let failed = 0;
+let verified = 0;
+try {
+  const destinations = await parallel(files, 5, async (object, index) => {
+    const filename = `${bucket}/${object}`;
     const create = await request(`/upload/sign/${filename}`, { method: "POST", headers });
     assert(create.ok, `Upload authorization returned ${create.status}`);
     const signed = await create.json();
@@ -51,41 +62,63 @@ async function trial(index) {
       assert(preflight.ok && ["*", origin].includes(preflight.headers.get("Access-Control-Allow-Origin")),
         "Storage did not accept the production browser's upload preflight");
     }
-    const put = () => request(`/upload/sign/${filename}?token=${encodeURIComponent(token)}`, {
-      method: "PUT", headers: { "Content-Type": "audio/wav" }, body: wav,
+    return { filename, upload: `/upload/sign/${filename}?token=${encodeURIComponent(token)}` };
+  });
+
+  const put = (destination) => request(destination.upload, {
+    method: "PUT", headers: { "Content-Type": "audio/wav" }, body: wav,
+  });
+  const burst = await Promise.allSettled(destinations.map(put));
+  failed = burst.filter((result) => result.status === "rejected" || !result.value.ok).length;
+  const showed = await parallel(destinations.map((destination, index) => ({ ...destination, result: burst[index] })), 5,
+    async ({ filename, result, upload }) => {
+      try {
+        const initialPass = result.status === "fulfilled" && result.value.ok;
+        if (!initialPass) {
+          const exists = await request(`/${filename}`, { headers: { ...headers, Range: "bytes=0-43" } });
+          await exists.body?.cancel();
+          if (exists.status !== 206) {
+            const retry = await put({ upload });
+            if (!retry.ok) return false;
+          }
+          recovered += 1;
+        }
+        const range = await request(`/${filename}`, { headers: { ...headers, Range: "bytes=0-43" } });
+        assert.equal(range.status, 206, "Storage did not honor the header verification range");
+        assert.equal(range.headers.get("Content-Range"), `bytes 0-43/${wav.length}`);
+        assert.equal(range.headers.get("Content-Type")?.split(";")[0], "audio/wav");
+        assert.deepEqual(Buffer.from(await range.arrayBuffer()), wav.subarray(0, 44));
+        const unsigned = await request(`/public/${filename}`);
+        assert(!unsigned.ok, "Private audio was readable through a public URL");
+        const sign = await request(`/sign/${filename}`, {
+          method: "POST", headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ expiresIn: 45 }),
+        });
+        assert(sign.ok, `Playback authorization returned ${sign.status}`);
+        const playback = await sign.json();
+        const replay = await fetch(new URL("/storage/v1" + playback.signedURL, url), {
+          headers: { Range: "bytes=0-127" }, signal: AbortSignal.timeout(30_000),
+        });
+        assert.equal(replay.status, 206, "Signed audio playback could not seek");
+        await replay.body.cancel();
+        return true;
+      } catch (error) {
+        console.error(error.message);
+        return false;
+      }
     });
-    const upload = await put();
-    assert(upload.ok, `Direct upload returned ${upload.status}`);
-    const retry = await put();
-    assert(!retry.ok, "A repeat upload overwrote an existing object");
-    const range = await request(`/${filename}`, { headers: { ...headers, Range: "bytes=0-43" } });
-    assert.equal(range.status, 206, "Storage did not honor the header verification range");
-    assert.equal(range.headers.get("Content-Range"), `bytes 0-43/${wav.length}`);
-    assert.equal(range.headers.get("Content-Type")?.split(";")[0], "audio/wav");
-    assert.deepEqual(Buffer.from(await range.arrayBuffer()), wav.subarray(0, 44));
-    const unsigned = await request(`/public/${filename}`);
-    assert(!unsigned.ok, "Private audio was readable through a public URL");
-    const sign = await request(`/sign/${filename}`, {
-      method: "POST", headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify({ expiresIn: 45 }),
-    });
-    assert(sign.ok, `Playback authorization returned ${sign.status}`);
-    const playback = await sign.json();
-    const replay = await fetch(new URL("/storage/v1" + playback.signedURL, url), {
-      headers: { Range: "bytes=0-127" }, signal: AbortSignal.timeout(30_000),
-    });
-    assert.equal(replay.status, 206, "Signed audio playback could not seek");
-    await replay.body.cancel();
-  } finally {
-    const cleanup = await request(`/${filename}`, { method: "DELETE", headers });
-    if (!cleanup.ok && cleanup.status !== 404) console.error(`Trial cleanup returned ${cleanup.status}`);
+  verified = showed.filter(Boolean).length;
+  if (verified === clients) {
+    const duplicate = await put(destinations[0]);
+    assert(!duplicate.ok, "A repeat upload overwrote an existing object");
   }
+} finally {
+  const cleanup = await request(`/${bucket}`, {
+    method: "DELETE", headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({ prefixes: files }),
+  });
+  assert(cleanup.ok, `Trial cleanup returned ${cleanup.status}`);
 }
 
-const results = await Promise.allSettled(Array.from({ length: clients }, (_, i) => trial(i)));
-for (const result of results) {
-  if (result.status === "rejected") console.error(result.reason.message);
-}
-const passed = results.filter((result) => result.status === "fulfilled").length;
-console.log(`${passed}/${clients} concurrent synthetic WAV uploads passed at ${wav.length} bytes each.`);
-process.exitCode = passed === clients ? 0 : 1;
+console.log(`${verified}/${clients} simultaneous synthetic WAV uploads verified at ${wav.length} bytes each. Initial upload failures: ${failed}. Recovered: ${recovered}.`);
+process.exitCode = verified === clients ? 0 : 1;

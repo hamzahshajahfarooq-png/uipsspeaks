@@ -1,12 +1,12 @@
 .home {
-  --ink: #142b2a;
-  --green: #126153;
-  --line: #d5e2dd;
+  --ink: #19374e;
+  --accent: #745328;
+  --line: #dbe1e4;
   --frame: 76rem;
   display: block;
   padding: 0 clamp(1rem, 4vw, 3rem) 3rem;
   color: var(--ink);
-  background: #f4f7f3;
+  background: #f6f7f7;
 }
 
 .site-header {
@@ -31,18 +31,9 @@
   white-space: nowrap;
 }
 
-.brand-mark {
-  inline-size: 2.25rem;
-  block-size: 2.25rem;
-  display: grid;
-  place-items: center;
-  border-radius: .65rem;
-  background: #176453;
-  color: #fff;
-  font-weight: 800;
-}
-
-.school-name { color: #47625c; font-size: .86rem; text-align: end; }
+.school-name { color: #4b5d6b; font-size: .86rem; text-align: end; }
+.how-link { color: var(--ink); padding-inline: .65rem; font-size: .9rem; font-weight: 690; white-space: nowrap; }
+.how-link:hover { text-decoration: underline; text-underline-offset: .24rem; }
 .landing { max-width: var(--frame); margin-inline: auto; }
 
 .landing-hero {
@@ -52,8 +43,8 @@
   align-items: stretch;
   border-radius: clamp(1.2rem, 3vw, 2.25rem);
   overflow: hidden;
-  color: #f9fffc;
-  background: #113b33;
+  color: #f9fcff;
+  background: #17394f;
   isolation: isolate;
 }
 
@@ -65,7 +56,7 @@
   animation: arrive 480ms ease-out both;
 }
 
-.exam-languages { color: #a5dec8; margin: 0 0 1.4rem; letter-spacing: .04em; font-weight: 650; }
+.exam-languages { color: #f0d8ab; margin: 0 0 1.4rem; letter-spacing: .04em; font-weight: 650; }
 .exam-languages span { margin-inline-start: .4rem; }
 .landing-copy h1 {
   margin: 0;
@@ -74,14 +65,14 @@
   line-height: .83;
   letter-spacing: -.065em;
 }
-.landing-intro { margin: 1.65rem 0 0; color: #d8eee2; max-width: 32ch; line-height: 1.5; font-size: clamp(.98rem, 1.6vw, 1.2rem); }
+.landing-intro { margin: 1.65rem 0 0; color: #dce9f0; max-width: 32ch; line-height: 1.5; font-size: clamp(.98rem, 1.6vw, 1.2rem); }
 
 .voice-visual {
   min-width: 0;
   padding: clamp(1.4rem, 5vw, 4rem);
   display: grid;
   place-items: center;
-  background: radial-gradient(ellipse at center, #2e7661 0%, #15483c 45%, transparent 78%);
+  background: radial-gradient(ellipse at center, #356483 0%, #1e475f 45%, transparent 78%);
 }
 
 .voice-grid {
@@ -90,11 +81,11 @@
   display: grid;
   place-items: center;
   position: relative;
-  background-image: linear-gradient(#8de8c125 1px, transparent 1px), linear-gradient(90deg, #8de8c125 1px, transparent 1px);
+  background-image: linear-gradient(#bbd8ef25 1px, transparent 1px), linear-gradient(90deg, #bbd8ef25 1px, transparent 1px);
   background-size: 30px 30px;
-  border: 1px solid #a2e9cb28;
+  border: 1px solid #d0e3ee35;
   border-radius: 1.4rem;
-  box-shadow: 0 1.25rem 2.5rem #05231942, inset 0 0 44px #123f32;
+  box-shadow: 0 1.25rem 2.5rem #0a263842, inset 0 0 44px #173c56;
 }
 
 .voice-bars {
@@ -110,8 +101,8 @@
   height: var(--level, 20%);
   width: 4.1%;
   border-radius: 20px;
-  background: linear-gradient(#d6ffae, #79d7a1);
-  box-shadow: 0 0 10px #94eeca44;
+  background: linear-gradient(#f8e3b7, #d1a364);
+  box-shadow: 0 0 10px #f4d7a94d;
   animation: speak 1.45s ease-in-out var(--delay, 0ms) 3;
 }
 .voice-bars i:nth-child(3n) { --level: 40%; --delay: 110ms; }
@@ -144,23 +135,60 @@
 }
 .role-card:nth-child(2) { animation-delay: 65ms; }
 .role-card:nth-child(3) { animation-delay: 110ms; }
-.role-card:hover { border-color: #79a497; translate: 0 -3px; box-shadow: 0 12px 20px #183d2820; }
-.role-student { background: #e4f3d8; border-color: #c2dab4; }
+.role-card:hover { border-color: #9daeba; translate: 0 -3px; box-shadow: 0 12px 20px #16364920; }
+.role-student { background: #f3e8d2; border-color: #dcc8a0; }
 .role-icon {
   width: 2.6rem;
   height: 2.6rem;
   display: grid;
   place-items: center;
   border-radius: .66rem;
-  background: #eaf4ef;
-  color: var(--green);
+  background: #eaf1f6;
+  color: #245476;
 }
-.role-student .role-icon { background: #d5eac7; }
+.role-student .role-icon { background: #e9d9b6; color: var(--accent); }
 .role-icon svg { stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 .role-copy { display: grid; gap: .3rem; justify-self: start; }
 .role-copy strong { font-size: clamp(1rem, 1.5vw, 1.23rem); line-height: 1.25; }
-.role-copy small { font-size: .86rem; color: #3e5b51; font-weight: 500; line-height: 1.42; }
-.role-arrow { color: var(--green); font-size: 1.25rem; line-height: 1; }
+.role-copy small { font-size: .86rem; color: #405b6d; font-weight: 500; line-height: 1.42; }
+.role-arrow { color: #315b77; font-size: 1.25rem; line-height: 1; }
+.role-student .role-arrow { color: var(--accent); }
+
+.how-it-works {
+  margin-block-start: clamp(3.25rem, 8vw, 7rem);
+  padding-block: clamp(2rem, 5vw, 4rem);
+  border-block-start: 1px solid #d5dce0;
+  scroll-margin-top: 1rem;
+}
+.how-it-works header { margin-block-end: 1.7rem; }
+.how-it-works h2 { margin: 0; font-size: clamp(2rem, 5vw, 3.4rem); letter-spacing: -.055em; }
+.how-it-works p { color: #475d6d; line-height: 1.6; margin: .45rem 0 0; }
+.exam-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(1rem, 2.8vw, 2.4rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: workflow;
+}
+.exam-steps li { counter-increment: workflow; padding-block-start: 1.15rem; border-block-start: 2px solid #bd9d6f; }
+.exam-steps li::before {
+  content: counter(workflow, decimal-leading-zero);
+  color: var(--accent);
+  font-size: .83rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.exam-steps h3 { margin: .55rem 0 0; font-size: 1.18rem; }
+[data-scroll-reveal] { transition: translate 450ms cubic-bezier(.2,.7,.25,1), opacity 450ms ease-out; }
+[data-scroll-reveal="waiting"] { opacity: .42; translate: 0 .9rem; }
+.exam-steps li:nth-child(2) { transition-delay: 55ms; }
+.exam-steps li:nth-child(3) { transition-delay: 100ms; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html:has(body.home) { scroll-behavior: smooth; }
+}
 
 @keyframes speak { 0%, 100% { transform: scaleY(1); } 34% { transform: scaleY(.62); } 67% { transform: scaleY(1.18); } }
 @keyframes arrive { from { opacity: 0; transform: translateY(.6rem); } to { opacity: 1; transform: translateY(0); } }
@@ -176,10 +204,14 @@
   .voice-visual { padding-block-start: 0; }
   .voice-grid { min-height: 7rem; background-size: 22px 22px; border-radius: .9rem; }
   .voice-bars { height: 5.2rem; }
+  .exam-steps { grid-template-columns: 1fr; gap: 1.5rem; }
+  .exam-steps li:nth-child(n) { transition-delay: 0ms; }
 }
 @media (max-width: 38rem) {
   .site-header { min-height: 4.5rem; }
-  .school-name { font-size: .75rem; max-width: 19ch; }
+  .school-name { display: none; }
+  .brand .school-logo { inline-size: 87px; }
+  .brand span { font-size: .88rem; }
   .role-grid { grid-template-columns: 1fr; gap: .6rem; }
   .role-card { min-height: 4.9rem; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
   .role-arrow { grid-column: auto; }
@@ -188,4 +220,5 @@
   .landing-copy, .voice-bars i, .role-card { animation: none; }
   .role-card { transition: none; }
   .role-card:hover { translate: none; }
+  [data-scroll-reveal] { transition: none; translate: none; opacity: 1; }
 }

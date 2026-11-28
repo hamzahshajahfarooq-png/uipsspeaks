@@ -2,7 +2,7 @@
   color-scheme: light;
   font-family: "Segoe UI", Tahoma, system-ui, sans-serif;
   color: #17283e;
-  background: #eef3f7;
+  background: #f3f5f7;
 }
 
 * { box-sizing: border-box; }
@@ -20,7 +20,7 @@ body {
   padding: clamp(1.5rem, 6vw, 4.5rem);
   background: #fff;
   border: 1px solid #d1dfe9;
-  border-block-start: .35rem solid #087267;
+  border-block-start: .35rem solid #a68558;
   border-radius: 1.4rem;
   box-shadow: 0 1.5rem 3rem #17283e12;
 }
@@ -63,7 +63,9 @@ button { font: inherit; font-weight: 650; cursor: pointer; }
 button:disabled { cursor: wait; opacity: .72; }
 .staff h1 { font-size: clamp(2rem, 6vw, 3.3rem); }
 .staff:has(#roster:not([hidden])) { inline-size: min(100%, 72rem); }
-.back { padding-inline: 0; color: #09675e; }
+.back { padding-inline: 0; color: #234d6a; }
+.school-logo { display: block; block-size: auto; object-fit: contain; background: #fff; border-radius: .35rem; }
+.branded-back { display: inline-flex; align-items: center; gap: .6rem; margin-block-end: .45rem; }
 form { margin-block-start: 1.5rem; }
 form label { display: block; margin-block-end: 1rem; font-weight: 600; }
 input, select, textarea {
@@ -111,11 +113,11 @@ fieldset { border: 1px solid #d1dfe9; border-radius: .65rem; margin: 0 0 1rem; }
   from { box-shadow: 0 0 0 0 #a32d284d; }
   to { box-shadow: 0 0 0 .55rem #a32d2800; }
 }
-progress { display: block; inline-size: 100%; margin-block: 1rem; accent-color: #09675e; }
+progress { display: block; inline-size: 100%; margin-block: 1rem; accent-color: #234d6a; }
 [hidden] { display: none !important; }
 
-.primary { background: #09675e; color: #fff; }
-.primary:hover { background: #064c46; }
+.primary { background: #234d6a; color: #fff; }
+.primary:hover { background: #17394f; }
 .secondary { background: #f0f5f8; color: #123b50; border-color: #cbdce7; }
 .secondary:hover { background: #e3edf4; }
 a:active { transform: scale(.98); }

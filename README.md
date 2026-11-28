@@ -19,7 +19,7 @@ Supabase Auth must allow the exact portal `/setup` URL. Staff can sign in only o
 
 ## First exam
 
-1. Open the administrator's private setup link and set a password. Then open **Staff Sign In**.
+1. Open **Admin Access** and sign in with the administrator account. If the school supplied a private setup link instead of a password, use that link to set a password first.
 2. Add the current academic year. Confirm the school’s grade and section labels under **Grades & Sections**.
 3. Under **Students and Roster Imports**, download the teacher and student templates. Upload CSV or XLSX files, preview every row, then confirm. In **Teachers**, assign teachers by year, section, and subject and generate private setup links as needed.
 4. In **Exams**, save a draft with the Dubai opening and closing times, participating sections, prompt, and recording limits. Add an optional rubric while the exam is in draft. Schedule the exam to capture the participating roster.

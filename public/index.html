@@ -6,11 +6,13 @@
   <title>UIPS Speaks | United International Private School</title>
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/landing.css">
+  <script src="/landing.js" defer></script>
 </head>
 <body class="home">
   <header class="site-header">
-    <a class="brand" href="/" aria-label="UIPS Speaks home"><span class="brand-mark" aria-hidden="true">U</span> UIPS Speaks</a>
+    <a class="brand" href="/" aria-label="UIPS Speaks home"><img class="school-logo" src="/uips-logo.jpg" alt="" width="110" height="56"> <span>UIPS Speaks</span></a>
     <span class="school-name">United International Private School</span>
+    <a class="how-link" href="#how-it-works">How it works</a>
   </header>
   <main class="landing">
     <section class="landing-hero" aria-labelledby="landing-title">
@@ -48,6 +50,26 @@
         <span class="role-arrow" aria-hidden="true">↗</span>
       </a>
     </nav>
+    <section class="how-it-works" id="how-it-works" aria-labelledby="how-title">
+      <header data-scroll-reveal>
+        <h2 id="how-title">How it works</h2>
+        <p>From the exam link to a marked recording.</p>
+      </header>
+      <ol class="exam-steps">
+        <li data-scroll-reveal>
+          <h3>Open your exam</h3>
+          <p>Scan your section’s QR code or select Student Access. Enter the private code your school gave you.</p>
+        </li>
+        <li data-scroll-reveal>
+          <h3>Record and submit</h3>
+          <p>Confirm your details, check your microphone, and record your answer. Keep the page open until you see the submission confirmation.</p>
+        </li>
+        <li data-scroll-reveal>
+          <h3>Review and mark</h3>
+          <p>Assigned teachers play recordings and save marks. Administrators manage exam windows, section QR codes, and results.</p>
+        </li>
+      </ol>
+    </section>
   </main>
 </body>
 </html>
