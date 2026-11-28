@@ -4,12 +4,14 @@
   --workspace-line: #dde5ea;
   --workspace-fill: #f1f5f7;
   display: block;
+  place-items: normal;
   padding: 0;
   color: var(--workspace-ink);
   background: #f5f7f9;
 }
 
 .workspace-top {
+  width: 100%;
   min-height: 4.4rem;
   display: flex;
   align-items: center;
@@ -33,7 +35,7 @@
 .workspace-account { display: flex; align-items: center; gap: .75rem; color: var(--workspace-muted); font-size: .86rem; }
 .workspace-account button { min-height: 2.75rem; padding: .35rem .7rem; white-space: nowrap; }
 
-.staff-shell { max-width: 91rem; margin-inline: auto; padding: clamp(1rem, 3vw, 2.5rem); }
+.staff-shell { width: 100%; max-width: 91rem; margin-inline: auto; padding: clamp(1rem, 3vw, 2.5rem); }
 .sign-in-panel {
   width: min(100%, 31rem);
   margin: clamp(1.7rem, 10vh, 7rem) auto 0;
