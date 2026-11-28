@@ -97,6 +97,20 @@ fieldset { border: 1px solid #d1dfe9; border-radius: .65rem; margin: 0 0 1rem; }
 #exam-instructions, #speaking-prompt { white-space: pre-wrap; }
 .timer { font-size: clamp(3rem, 14vw, 5rem); line-height: 1; margin-block: 1rem; font-variant-numeric: tabular-nums; }
 .recording-actions { margin-block: 1rem; }
+#mic-status { display: flex; align-items: baseline; gap: .55rem; }
+#recording-controls[data-state="recording"] #mic-status::before {
+  content: "";
+  inline-size: .65rem;
+  block-size: .65rem;
+  flex: none;
+  border-radius: 50%;
+  background: #a32d28;
+  animation: recording-active .9s ease-out 3;
+}
+@keyframes recording-active {
+  from { box-shadow: 0 0 0 0 #a32d284d; }
+  to { box-shadow: 0 0 0 .55rem #a32d2800; }
+}
 progress { display: block; inline-size: 100%; margin-block: 1rem; accent-color: #09675e; }
 [hidden] { display: none !important; }
 
@@ -114,6 +128,7 @@ a:active { transform: scale(.98); }
 @media (prefers-reduced-motion: reduce) {
   a, button { transition: none; }
   a:active, button:active { transform: none; }
+  #recording-controls[data-state="recording"] #mic-status::before { animation: none; }
 }
 
 @media print {

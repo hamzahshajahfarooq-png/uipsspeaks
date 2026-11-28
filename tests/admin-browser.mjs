@@ -21,6 +21,7 @@ try {
   let imported;
   await page.route("**/api/staff/**", async (route) => {
     const endpoint = new URL(route.request().url()).pathname.split("/").pop();
+    if (endpoint === "me") return route.fulfill({ status: 401, json: { error: "Fictional session unavailable." } });
     const operation = route.request().postDataJSON();
     let payload = { ok: true };
     if (endpoint === "login") payload = { full_name: "Fictional Staff", role: "administrator" };
@@ -33,8 +34,8 @@ try {
   await page.getByRole("textbox", { name: "School email" }).fill("fictional@example.invalid");
   await page.getByLabel("Password", { exact: true }).fill("fictional-password");
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
-  await page.getByRole("heading", { name: "School administration" }).waitFor();
-  await page.getByText("Students and Roster Imports", { exact: true }).click();
+  await page.getByRole("heading", { name: "Administrator Dashboard" }).waitFor();
+  await page.getByRole("button", { name: "Students & Imports", exact: true }).click();
   await page.getByLabel("Roster file").setInputFiles({
     name: "fictional-teachers.csv", mimeType: "text/csv",
     buffer: Buffer.from('teacher ID,full name,school email\nT01,"Fictional, Teacher",FICTIONAL@EXAMPLE.INVALID'),
@@ -44,6 +45,7 @@ try {
   await page.getByRole("button", { name: "Confirm Import" }).click();
   await page.getByText("Roster imported.", { exact: true }).waitFor();
   assert.deepEqual(imported, [{ id: "T01", name: "Fictional, Teacher", email: "fictional@example.invalid" }]);
+  await page.getByRole("button", { name: "Exams", exact: true }).click();
   await page.getByRole("button", { name: "Section Links and QR Codes" }).click();
   const link = page.getByRole("link", { name: "Open Exam Link" });
   await link.waitFor();

@@ -71,10 +71,24 @@ async function staffApi(request, env, pathname) {
 
   if (pathname === "/api/staff/password" && request.method === "POST") {
     const input = await readJson(request) ?? {};
-    const token = input.token;
-    if (typeof token !== "string" || !/^[\w.-]{40,4096}$/.test(token) ||
-        typeof input.password !== "string" || input.password.length < 12 || input.password.length > 128) {
+    if (typeof input.password !== "string" || input.password.length < 12 || input.password.length > 128) {
       return json({ error: "Enter a password between 12 and 128 characters." }, 400);
+    }
+    if (typeof input.setupToken === "string" && attemptSecret.test(input.setupToken)) {
+      const tokenHash = await setupDigest(input.setupToken);
+      const claim = await privilegedRpc(env, "claim_setup", { p_hash: tokenHash });
+      const userId = claim.ok && await claim.json();
+      if (!userId || !uuid.test(userId)) return json({ error: "This setup link is expired or was already used." }, 403);
+      const response = await fetch(new URL(`/auth/v1/admin/users/${userId}`, env.SUPABASE_URL), {
+        method: "PUT", headers: authAdminHeaders(env),
+        body: JSON.stringify({ password: input.password, email_confirm: true }),
+      });
+      return response.ok ? json({ ok: true })
+        : json({ error: "Could not save the password. Request a new private setup link." }, 503);
+    }
+    const token = input.token;
+    if (typeof token !== "string" || !/^[\w.-]{40,4096}$/.test(token)) {
+      return json({ error: "This setup link is invalid." }, 400);
     }
     const profile = await supabase(env, "/rest/v1/rpc/uips_staff_profile", { token });
     if (!profile.ok || !(await profile.json()).length) {
@@ -90,6 +104,13 @@ async function staffApi(request, env, pathname) {
 
   if (pathname === "/api/staff/logout" && request.method === "POST") {
     return json({}, 200, { "Set-Cookie": `${cookie}=${cookieOptions}; Max-Age=0` });
+  }
+
+  if (pathname === "/api/staff/me" && request.method === "GET") {
+    if (!session) return json({ error: "Sign in to continue." }, 401);
+    const result = await supabase(env, "/rest/v1/rpc/uips_staff_profile", { token: session });
+    const profile = result.ok && (await result.json())[0];
+    return profile ? json(profile) : json({ error: "Sign in to continue." }, 401);
   }
 
   if (pathname === "/api/staff/login" && request.method === "POST") {
@@ -129,6 +150,12 @@ async function staffApi(request, env, pathname) {
     });
     const detail = access.ok && await access.json();
     if (!detail?.path) return json({ error: "You do not have access to this recording." }, 403);
+    const playbackState = await supabase(env, "/rest/v1/rpc/uips_audio_state", {
+      token: session, body: { p_attempt: id },
+    });
+    if (playbackState.ok && (await playbackState.json())?.deletedAt) {
+      return json({ error: "This recording was deleted under the school’s retention policy." }, 410);
+    }
     const signed = await storage(env, `sign/${bucket}/${detail.path}`, {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ expiresIn: 90 }),
@@ -162,8 +189,12 @@ async function staffApi(request, env, pathname) {
       result = await call("attempt_detail", { p_attempt: input.id });
       if (result?.path) {
         const { path, ...detail } = result;
-        const rubric = await call("attempt_rubric", { p_attempt: input.id });
-        return json({ ...detail, rubric, audio: `/api/staff/audio?attempt=${detail.id}` });
+        const [rubric, retention] = await Promise.all([
+          call("attempt_rubric", { p_attempt: input.id }),
+          call("audio_state", { p_attempt: input.id }),
+        ]);
+        return json({ ...detail, rubric, retention,
+          audio: retention?.deletedAt ? null : `/api/staff/audio?attempt=${detail.id}` });
       }
     } else if (input?.action === "mark" && uuid.test(input.id ?? "")) {
       result = await call("save_rubric_mark", {
@@ -172,12 +203,19 @@ async function staffApi(request, env, pathname) {
       });
     } else if (input?.action === "retake" && uuid.test(input.id ?? "")) {
       result = await call("open_retake", { p_attempt: input.id });
+    } else if (input?.action === "delete_audio" && uuid.test(input.id ?? "")) {
+      result = await deleteAudio(env, call, input.id);
     } else if (input?.action === "admin" && typeof input.operation === "string") {
       if (input.operation === "generate_codes") result = await generateCodes(env, call, input.data);
       else if (input.operation === "invite_teacher") result = await inviteTeacher(env, call, input.data, request.url);
       else if (input.operation === "configure_rubric") result = await call("configure_rubric", {
         p_exam: input.data?.id, p_rubric: input.data?.rubric,
       });
+      else if (["get_retention", "configure_retention"].includes(input.operation)) {
+        result = await call("retention", {
+          p_action: input.operation === "get_retention" ? "get" : "configure", p_data: input.data ?? {},
+        });
+      }
       else result = await call("admin", { p_action: input.operation, p_data: input.data ?? {} });
     }
     if (!result || result.error === "forbidden") return json({ error: "You do not have access to this item." }, 403);
@@ -185,6 +223,8 @@ async function staffApi(request, env, pathname) {
       session: "Your session expired. Sign in again.",
       finalized: "This mark has been finalized.",
       invalid: "The school records did not accept those values. Check the form and try again.",
+      account: "This email may already have a Supabase account. Ask the portal administrator to verify the account before linking it.",
+      retention: "This recording is not eligible for deletion under the school’s retention policy.",
     };
     return result.error ? json({ error: errors[result.error] ?? "This action could not be completed." },
       result.error === "session" ? 401 : 400) : json(result);
@@ -216,6 +256,14 @@ function authAdminHeaders(env) {
   return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
 }
 
+function hex(buffer) {
+  return Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function setupDigest(token) {
+  return `\\x${hex(await crypto.subtle.digest("SHA-256", encoder.encode(token)))}`;
+}
+
 async function inviteTeacher(env, call, data, url) {
   const catalog = await call("admin", { p_action: "catalog", p_data: {} });
   if (catalog?.error) return catalog;
@@ -223,17 +271,24 @@ async function inviteTeacher(env, call, data, url) {
   if (!teacher) return { error: "invalid" };
   const setup = new URL("/setup", url).href;
   if (data?.mode === "link") {
-    const target = new URL("/auth/v1/admin/generate_link", env.SUPABASE_URL);
-    target.searchParams.set("redirect_to", setup);
-    const response = await fetch(target, {
-      method: "POST",
-      headers: authAdminHeaders(env),
-      body: JSON.stringify({ type: teacher.linked ? "recovery" : "invite", email: teacher.email, redirect_to: setup }),
-    });
-    if (!response.ok) return { error: "invalid" };
-    const { id, action_link: link } = await response.json();
-    const result = await privilegedRpc(env, "link_teacher", { p_teacher: teacher.id, p_user: id });
-    return result.ok && await result.json() && link ? { link } : { error: "invalid" };
+    let userId;
+    if (teacher.linked) {
+      const result = await privilegedRpc(env, "linked_teacher", { p_teacher: teacher.id });
+      userId = result.ok && await result.json();
+    } else {
+      const response = await fetch(new URL("/auth/v1/admin/users", env.SUPABASE_URL), {
+        method: "POST", headers: authAdminHeaders(env),
+        body: JSON.stringify({ email: teacher.email, email_confirm: false }),
+      });
+      if (!response.ok) return { error: "account" };
+      const user = await response.json();
+      const linked = await privilegedRpc(env, "link_teacher", { p_teacher: teacher.id, p_user: user.id });
+      if (linked.ok && await linked.json()) userId = user.id;
+    }
+    if (!userId || !uuid.test(userId)) return { error: "invalid" };
+    const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+    const issue = await privilegedRpc(env, "issue_setup", { p_user: userId, p_hash: await setupDigest(token) });
+    return issue.ok && await issue.json() ? { link: `${setup}#setup_token=${token}` } : { error: "invalid" };
   }
   if (teacher.linked) return { error: "invalid" };
   const target = new URL("/auth/v1/invite", env.SUPABASE_URL);
@@ -251,7 +306,7 @@ async function inviteTeacher(env, call, data, url) {
 
 async function codeDigest(key, value) {
   const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(value));
-  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return hex(signature);
 }
 
 async function generateCodes(env, call, data) {
@@ -280,6 +335,18 @@ function storage(env, path, options = {}) {
       ...options.headers,
     },
   });
+}
+
+async function deleteAudio(env, call, id) {
+  const request = await call("retention", { p_action: "request", p_data: { id } });
+  if (!request?.path) return request;
+  const removed = await storage(env, bucket, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ prefixes: [request.path] }),
+  });
+  if (!removed.ok) return { error: "invalid" };
+  return call("retention", { p_action: "complete", p_data: { id } });
 }
 
 function receipt(attempt) {

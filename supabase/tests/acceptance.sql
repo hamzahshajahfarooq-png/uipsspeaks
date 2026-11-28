@@ -106,5 +106,16 @@ begin
        or public.uips_attempt_detail(first_attempt) is null
        or jsonb_array_length(public.uips_admin('export',jsonb_build_object('id',e))) <> 2
     then raise exception 'Archive or close failed'; end if;
+    update uips.exams set opens_at=now()-interval '7 days',closes_at=now()-interval '3 days' where id=e;
+    if public.uips_retention('request',jsonb_build_object('id',first_attempt))->>'error' is distinct from 'retention'
+    then raise exception 'Deletion was allowed without a school policy'; end if;
+    perform public.uips_retention('configure','{"days":2,"reference":"Fictional trial policy","approved":true}');
+    outcome := public.uips_retention('request',jsonb_build_object('id',first_attempt));
+    if outcome->>'path' is null then raise exception 'Retention approval did not authorize an eligible file'; end if;
+    outcome := public.uips_retention('complete',jsonb_build_object('id',first_attempt));
+    if outcome->>'deleted' is distinct from 'true' then raise exception 'Retention completion failed'; end if;
+    if public.uips_audio_state(first_attempt)->>'deletedAt' is null
+       or not exists (select from uips.marks where attempt_id=first_attempt and mark=17)
+    then raise exception 'Audited retention deletion did not preserve the mark'; end if;
 end
 $test$;

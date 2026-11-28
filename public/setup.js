@@ -2,9 +2,10 @@ const form = document.querySelector("#setup");
 const status = document.querySelector("#setup-status");
 const fragment = new URLSearchParams(location.hash.slice(1));
 const token = fragment.get("access_token");
+const setupToken = fragment.get("setup_token");
 history.replaceState(null, "", "/setup");
 
-if (token && ["invite", "recovery"].includes(fragment.get("type"))) form.hidden = false;
+if (setupToken || (token && ["invite", "recovery"].includes(fragment.get("type")))) form.hidden = false;
 else status.textContent = "This setup link is unavailable. Request a new link from Staff Sign In.";
 
 form.addEventListener("submit", async (event) => {
@@ -19,7 +20,7 @@ form.addEventListener("submit", async (event) => {
     const response = await fetch("/api/staff/password", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token, password }),
+      body: JSON.stringify({ token, setupToken, password }),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);

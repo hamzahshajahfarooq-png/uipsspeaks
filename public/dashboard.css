@@ -1,0 +1,189 @@
+.staff-body {
+  --workspace-ink: #183531;
+  --workspace-muted: #4b655f;
+  --workspace-line: #dce8e2;
+  --workspace-fill: #f2f7f4;
+  display: block;
+  padding: 0;
+  color: var(--workspace-ink);
+  background: #f5f8f5;
+}
+
+.workspace-top {
+  min-height: 4.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .45rem clamp(1rem, 3.5vw, 3.1rem);
+  gap: .8rem;
+  border-block-end: 1px solid var(--workspace-line);
+  background: #fff;
+}
+
+.workspace-brand {
+  min-width: max-content;
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  padding: 0;
+  color: var(--workspace-ink);
+  font-weight: 750;
+}
+.workspace-brand span {
+  display: grid;
+  place-items: center;
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: .6rem;
+  background: #135c4e;
+  color: white;
+  font-weight: 800;
+}
+.workspace-account { display: flex; align-items: center; gap: .75rem; color: var(--workspace-muted); font-size: .86rem; }
+.workspace-account button { min-height: 2.75rem; padding: .35rem .7rem; white-space: nowrap; }
+
+.staff-shell { max-width: 91rem; margin-inline: auto; padding: clamp(1rem, 3vw, 2.5rem); }
+.sign-in-panel {
+  width: min(100%, 31rem);
+  margin: clamp(1.7rem, 10vh, 7rem) auto 0;
+  padding: clamp(1.3rem, 4vw, 2.6rem);
+  background: #fff;
+  border: 1px solid var(--workspace-line);
+  border-radius: 1.35rem;
+  box-shadow: 0 1.2rem 2.2rem #1a492210;
+}
+.sign-in-panel h1 { font-size: clamp(2.1rem, 5vw, 3.2rem); letter-spacing: -.055em; }
+.sign-in-panel form button { margin-block-end: .35rem; }
+.workspace-kicker { color: #216551; font-weight: 750; letter-spacing: .07em; font-size: .76rem; margin: 0 0 .62rem; text-transform: uppercase; }
+.workspace-subtitle { color: var(--workspace-muted); margin-block: .55rem 0; line-height: 1.5; }
+.staff-shell > #status:empty { display: none; }
+.staff-shell > #status { max-width: 31rem; margin-inline: auto; color: #524518; }
+.workspace-active .staff-shell > #status { max-width: none; }
+
+.workspace-grid {
+  display: grid;
+  grid-template-columns: clamp(11rem, 17vw, 15rem) minmax(0, 1fr);
+  gap: clamp(1rem, 3vw, 2.6rem);
+  align-items: start;
+}
+#roster.workspace-grid { margin-block-start: 0; }
+.workspace-sidebar {
+  border: 1px solid var(--workspace-line);
+  border-radius: 1rem;
+  padding: 1rem;
+  background: #fff;
+  position: sticky;
+  top: 1rem;
+}
+.workspace-sidebar nav { display: grid; gap: .24rem; }
+.workspace-sidebar button {
+  justify-items: start;
+  text-align: start;
+  min-height: 2.75rem;
+  padding: .6rem .72rem;
+  color: #264940;
+  background: transparent;
+  border-color: transparent;
+  font-weight: 630;
+  transition: background-color 140ms, border-color 140ms, transform 120ms;
+}
+.workspace-sidebar button:hover { background: var(--workspace-fill); }
+.workspace-sidebar button[aria-current="page"] { background: #e1f0e2; color: #124e3c; border-color: #cde6cf; }
+.workspace-heading {
+  padding: clamp(1.35rem, 3vw, 2.3rem);
+  margin-block-end: 1rem;
+  border-radius: 1.25rem;
+  background: #153d33;
+  color: #f7fffa;
+}
+.workspace-heading .workspace-kicker { color: #a9d9c3; }
+.workspace-heading .workspace-subtitle { color: #dfefe5; }
+.workspace-heading h1 { font-size: clamp(2.1rem, 5vw, 3.45rem); letter-spacing: -.06em; overflow-wrap: anywhere; }
+
+.workspace-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin-block-end: 1rem; }
+.metric {
+  min-width: 0;
+  display: grid;
+  gap: .35rem;
+  padding: 1rem;
+  border: 1px solid var(--workspace-line);
+  border-radius: .95rem;
+  background: white;
+}
+.metric strong { font-size: clamp(1.5rem, 4vw, 2.3rem); line-height: 1; letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
+.metric span { color: var(--workspace-muted); font-size: .85rem; font-weight: 650; }
+.metric:nth-child(3) { background: #fbf4df; border-color: #e9ddbb; }
+.metric:nth-child(4) { background: #e9f3e3; border-color: #d7e8d3; }
+
+.workspace-panel, #admin { padding: clamp(1rem, 2.1vw, 1.65rem); border: 1px solid var(--workspace-line); border-radius: 1rem; background: #fff; }
+.workspace-panel + .workspace-panel:not([hidden]) { margin-block-start: 1rem; }
+#exam-overview { margin-block-end: 1rem; }
+#upcoming-exams { list-style: none; padding: 0; margin-bottom: 0; }
+#upcoming-exams li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; padding-block: .35rem; }
+#upcoming-exams span { color: var(--workspace-muted); font-size: .88rem; }
+.workspace-panel h2, #admin h2 { margin-block: 0 .25rem; font-size: 1.25rem; }
+.workspace-panel-heading { display: flex; justify-content: space-between; align-items: center; margin-block-end: 1rem; }
+#totals { margin: .35rem 0 0; color: var(--workspace-muted); font-size: .86rem; }
+.workspace-panel .filters { padding: .9rem; border-radius: .7rem; background: var(--workspace-fill); grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.5rem), 1fr)); }
+.workspace-panel .filters label { color: #324f49; font-size: .8rem; font-weight: 650; }
+.workspace-panel .filters select { min-height: 2.75rem; }
+#students.student-list { list-style: none; padding: 0; margin-block-end: 0; }
+#students.student-list li {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) auto auto;
+  gap: .75rem;
+  align-items: center;
+  padding: .65rem .2rem;
+  border-block-end: 1px solid var(--workspace-line);
+  margin: 0;
+}
+#students.student-list li:last-child { border-block-end: 0; }
+#students.student-list li button { margin: 0; min-height: 2.75rem; padding: .4rem .7rem; }
+.student-identity { min-width: 0; display: grid; gap: .22rem; overflow-wrap: anywhere; }
+.student-identity strong { font-weight: 720; }
+.student-identity small { color: var(--workspace-muted); line-height: 1.4; }
+.student-status { padding: .35rem .55rem; border-radius: .55rem; font-size: .79rem; font-weight: 680; color: #324f44; background: #eef4ef; text-align: center; }
+.student-status[data-status="Missing"] { background: #faefd2; color: #675019; }
+.student-status[data-status="Marked"] { background: #e0f0dc; color: #28573a; }
+.student-status[data-status="Draft Mark"] { background: #e5eff8; color: #274965; }
+.student-empty { color: var(--workspace-muted); }
+#admin > details { border: 0; padding: 0; }
+#admin:not([hidden]) { margin: 0; }
+#admin form { max-width: 38rem; }
+#admin ul { padding-inline-start: 1.2rem; line-height: 1.55; }
+#admin li { margin-block: .25rem; overflow-wrap: anywhere; }
+#admin input, #admin select, #admin textarea, .workspace-panel input, .workspace-panel select, .workspace-panel textarea { border-color: #aabeb4; }
+
+.workspace-content > :not([hidden]), #admin > [data-admin-view]:not([hidden]) {
+  animation: panel-in 190ms cubic-bezier(.18,.75,.24,1) both;
+}
+
+@keyframes panel-in {
+  from { opacity: .45; translate: 0 .3rem; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-sidebar button { transition: none; }
+  .workspace-content > :not([hidden]), #admin > [data-admin-view]:not([hidden]) { animation: none; }
+}
+
+@media (max-width: 56rem) {
+  .workspace-grid { grid-template-columns: minmax(0, 1fr); }
+  .workspace-sidebar { position: static; padding: .7rem; }
+  .workspace-sidebar > p { margin-inline-start: .35rem; }
+  .workspace-sidebar nav { display: flex; flex-wrap: wrap; }
+  .workspace-sidebar button { font-size: .86rem; }
+}
+@media (max-width: 36rem) {
+  .workspace-account #account-name { display: none; }
+  .workspace-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+  .metric { padding: .72rem; }
+  #students.student-list li { grid-template-columns: minmax(0, 1fr) auto; column-gap: .4rem; row-gap: .42rem; }
+  #students.student-list li button { grid-column: 1 / -1; justify-self: start; }
+}
+@media print {
+  .staff-body:has(#qr-print:not([hidden])) :is(.workspace-top, .workspace-sidebar, .workspace-heading, #status, #workspace-metrics, #exam-overview, #roster-panel, #marking, #admin-status),
+  .staff-body:has(#qr-print:not([hidden])) #admin > :not(#qr-print) { display: none !important; }
+  .staff-body:has(#qr-print:not([hidden])) :is(.workspace-grid, .workspace-content, #admin) { display: block; padding: 0; border: 0; }
+}

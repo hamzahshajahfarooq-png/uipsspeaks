@@ -11,6 +11,7 @@ const retry = document.querySelector("#retry");
 const timer = document.querySelector("#timer");
 const micStatus = document.querySelector("#mic-status");
 const progress = document.querySelector("#upload-progress");
+const recordingControls = document.querySelector("#recording-controls");
 const localTime = new Intl.DateTimeFormat("en-AE", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai",
 });
@@ -131,6 +132,7 @@ record.addEventListener("click", async () => {
       }
     };
     context.createMediaStreamSource(stream).connect(capture).connect(context.destination);
+    recordingControls.dataset.state = "recording";
     micStatus.textContent = "Recording…";
   } catch (error) {
     record.disabled = !code;
@@ -186,6 +188,7 @@ function upload(url) {
 }
 
 async function sendRecording() {
+  recordingControls.dataset.state = "uploading";
   retry.hidden = true;
   progress.hidden = false;
   progress.value = 0;
@@ -198,10 +201,12 @@ async function sendRecording() {
       result = await post("finish", { session });
     }
     recording = undefined;
+    recordingControls.dataset.state = "submitted";
     progress.value = 100;
     micStatus.textContent = `Submitted for ${result.name}, ${result.section}, on ${localTime.format(new Date(result.submittedAt))} Dubai time.`;
     status.textContent = `${result.title} recording submitted.`;
   } catch (error) {
+    recordingControls.dataset.state = "retry";
     retry.hidden = false;
     micStatus.textContent = `${error.message} Keep this page open and retry. Closing or refreshing it will lose this recording.`;
   }

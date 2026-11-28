@@ -5,29 +5,59 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Staff Sign In | UIPS Speaks</title>
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/dashboard.css">
   <script type="module" src="/staff.js"></script>
 </head>
-<body>
-  <main class="portal staff">
-    <a class="back" href="/">UIPS Speaks</a>
-    <h1>Staff Sign In</h1>
-    <form id="sign-in" method="post">
+<body class="staff-body">
+  <header class="workspace-top">
+    <a class="workspace-brand" href="/"><span aria-hidden="true">U</span> UIPS Speaks</a>
+    <div class="workspace-account" id="account" hidden>
+      <span id="account-name"></span>
+      <button class="secondary" type="button" id="sign-out">Sign Out</button>
+    </div>
+  </header>
+  <main class="staff-shell">
+    <section id="sign-in-panel" class="sign-in-panel">
+      <p class="workspace-kicker" id="entry-role">United International Private School</p>
+      <h1 id="sign-in-title">Staff Sign In</h1>
+      <p class="workspace-subtitle">Use your school staff account.</p>
+      <form id="sign-in" method="post">
       <label>School email <input name="email" type="email" autocomplete="username" required></label>
       <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
       <button class="primary">Sign In</button>
       <button class="secondary" type="button" id="recover">Reset Password</button>
-    </form>
+      </form>
+    </section>
     <p id="status" role="status"></p>
-    <section id="roster" hidden>
-      <h2>Exam roster</h2>
-      <div id="filters" class="filters"></div>
-      <p id="totals" role="status"></p>
-      <ul id="students"></ul>
-      <section id="marking" hidden>
+    <section id="roster" class="workspace-grid" hidden>
+      <aside class="workspace-sidebar">
+        <p class="workspace-kicker">WORKSPACE</p>
+        <nav id="workspace-nav" aria-label="Dashboard navigation"></nav>
+      </aside>
+      <div class="workspace-content">
+        <header class="workspace-heading">
+          <p class="workspace-kicker" id="workspace-role"></p>
+          <h1 id="workspace-title">Exam Overview</h1>
+          <p id="workspace-subtitle" class="workspace-subtitle"></p>
+        </header>
+        <div id="workspace-metrics" class="workspace-metrics" aria-label="Exam totals"></div>
+        <section id="exam-overview" class="workspace-panel" hidden>
+          <h2>Open and upcoming exams</h2>
+          <ul id="upcoming-exams" class="student-list"></ul>
+        </section>
+        <section class="workspace-panel" id="roster-panel">
+          <div class="workspace-panel-heading">
+            <div><h2>Exam roster</h2><p id="totals" role="status"></p></div>
+          </div>
+          <div id="filters" class="filters"></div>
+          <ul id="students" class="student-list"></ul>
+        </section>
+        <section id="marking" class="workspace-panel" hidden>
         <h2 id="mark-title" tabindex="-1"></h2>
         <p id="mark-meta" dir="auto"></p>
         <audio id="recording-player" controls preload="metadata"></audio>
         <button id="refresh-audio" class="secondary" type="button">Refresh Audio</button>
+        <p id="deleted-audio" hidden>This recording was deleted under the school’s retention policy.</p>
         <form id="mark-form" method="post">
           <label id="mark-label">Mark <input name="mark" type="number" min="0" step=".01" required></label>
           <fieldset id="rubric" hidden><legend>Rubric scores</legend><div id="rubric-scores"></div></fieldset>
@@ -37,13 +67,14 @@
             <button class="primary" name="submit" value="final">Finalize Mark</button>
             <button class="secondary" type="button" id="next">Next Unmarked</button>
             <button class="secondary" type="button" id="retake" hidden>Open Retake</button>
+            <button class="secondary" type="button" id="delete-audio" hidden>Delete Recording</button>
           </div>
         </form>
         <p id="mark-status" role="status"></p>
         <ul id="previous"></ul>
-      </section>
-      <section id="admin" hidden></section>
-      <button class="secondary" type="button" id="sign-out">Sign Out</button>
+        </section>
+        <section id="admin" hidden></section>
+      </div>
     </section>
   </main>
 </body>

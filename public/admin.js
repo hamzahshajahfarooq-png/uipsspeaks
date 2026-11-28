@@ -1,5 +1,15 @@
 import { readXlsx, qrImage } from "/vendor/admin-tools.js";
 
+export const adminViews = {
+  years: ["Academic Years", "Set up the years used to organize exams and enrollments."],
+  grades: ["Grades & Sections", "Manage the grade and section labels used by the school."],
+  teachers: ["Teachers", "Assign subjects and classes, and prepare staff access."],
+  imports: ["Students & Imports", "Review the student roster and preview imports before saving."],
+  exams: ["Exams", "Schedule exams, generate section QR codes, and issue private student codes."],
+  results: ["Recordings & Results", "Access current exam results and export submission and marking data."],
+  archive: ["Archive", "Find closed exams and export their results."],
+};
+
 const formats = {
   teachers: ["teacher ID", "full name", "school email"],
   students: ["student ID", "full name", "academic year", "grade", "section"],
@@ -59,11 +69,9 @@ function actionButton(label, run) {
 }
 
 export async function mountAdmin(container, action, refreshRoster) {
-  container.hidden = false;
   container.innerHTML = `
-    <h2>School administration</h2>
     <p id="admin-status" role="status"></p>
-    <details><summary>Academic Years</summary>
+    <section data-admin-view="years" hidden>
       <ul id="year-list"></ul>
       <form id="year-form">
         <label>Academic year label<input name="label" required maxlength="40"></label>
@@ -71,8 +79,8 @@ export async function mountAdmin(container, action, refreshRoster) {
         <label>End date<input type="date" name="endsOn"></label>
         <button class="primary">Add Academic Year</button>
       </form>
-    </details>
-    <details><summary>Grades &amp; Sections</summary>
+    </section>
+    <section data-admin-view="grades" hidden>
       <ul id="section-list"></ul>
       <form id="section-form">
         <label>Grade label<input name="grade" required maxlength="40"></label>
@@ -80,8 +88,8 @@ export async function mountAdmin(container, action, refreshRoster) {
         <label>Grade order<input type="number" name="sortOrder" required min="1" max="100"></label>
         <button class="primary">Add Section</button>
       </form>
-    </details>
-    <details><summary>Teachers</summary>
+    </section>
+    <section data-admin-view="teachers" hidden>
       <ul id="teacher-list"></ul>
       <label id="teacher-link-label" hidden>Private teacher setup link
         <input id="teacher-link" type="url" readonly autocomplete="off">
@@ -93,8 +101,8 @@ export async function mountAdmin(container, action, refreshRoster) {
         <label>Subject<select name="subject"><option>English</option><option>Arabic</option></select></label>
         <button class="primary">Add Assignment</button>
       </form>
-    </details>
-    <details><summary>Students and Roster Imports</summary>
+    </section>
+    <section data-admin-view="imports" hidden>
       <form id="import-form">
         <label>Roster type<select name="kind"><option value="teachers">Teachers</option><option value="students">Students</option></select></label>
         <label>Roster file<input name="file" type="file" accept=".csv,.xlsx" required></label>
@@ -105,8 +113,8 @@ export async function mountAdmin(container, action, refreshRoster) {
       </form>
       <label>Browse students by section<select id="student-section"></select></label>
       <ul id="student-list"></ul>
-    </details>
-    <details open><summary>Exams</summary>
+    </section>
+    <section data-admin-view="exams" hidden>
       <ul id="exam-list"></ul>
       <form id="rubric-form" hidden>
         <label>Rubric criteria, one per line (label | maximum)
@@ -129,9 +137,19 @@ export async function mountAdmin(container, action, refreshRoster) {
         <label class="check"><input name="teacherRetakes" type="checkbox"> Allow assigned teachers to open retakes</label>
         <button class="primary">Save Exam Draft</button>
       </form>
-    </details>
-    <details><summary>Recordings &amp; Results</summary><p>Use the exam roster above to open recordings and filter results.</p><ul id="current-results"></ul></details>
-    <details><summary>Archive</summary><ul id="archive"></ul></details>
+    </section>
+    <section data-admin-view="results" hidden><p>Open Exam Roster to filter and play recordings.</p><ul id="current-results"></ul></section>
+    <section data-admin-view="archive" hidden>
+      <ul id="archive"></ul>
+      <h2>Recording Retention</h2>
+      <p id="retention-summary">No school retention policy is configured.</p>
+      <form id="retention-form" method="post">
+        <label>Days to keep audio after exam closing<input type="number" name="days" min="1" max="3650" required></label>
+        <label>School policy reference<input name="reference" maxlength="200" required></label>
+        <label class="check"><input type="checkbox" name="approved" required> The school has approved this policy.</label>
+        <button class="secondary">Save Retention Policy</button>
+      </form>
+    </section>
     <section id="qr-print" hidden></section>
   `;
 
@@ -176,7 +194,9 @@ export async function mountAdmin(container, action, refreshRoster) {
     try {
       for (const id of exam.sections) {
         const section = catalog.sections.find((entry) => entry.id === id);
-        const url = new URL("/exam", location.origin);
+        const origin = ["127.0.0.1", "localhost"].includes(location.hostname)
+          ? location.origin : "https://uipsspeaks.online";
+        const url = new URL("/exam", origin);
         url.search = new URLSearchParams({ exam: exam.id, section: id });
         const block = document.createElement("article");
         const title = document.createElement("h3");
@@ -249,6 +269,22 @@ export async function mountAdmin(container, action, refreshRoster) {
       return tag;
     }));
     const closed = (e) => e.state === "closed" || Date.parse(e.closes_at) <= Date.now();
+    const upcoming = catalog.exams.filter((e) => e.state === "scheduled" && !closed(e))
+      .sort((a, b) => Date.parse(a.opens_at) - Date.parse(b.opens_at));
+    document.querySelector("#upcoming-exams").replaceChildren(...upcoming.map((exam) => {
+      const row = document.createElement("li");
+      const title = document.createElement("strong");
+      title.textContent = exam.title;
+      const date = document.createElement("span");
+      date.textContent = `${exam.subject} · ${Date.parse(exam.opens_at) > Date.now() ? stamp(exam.opens_at) : "Open"}`;
+      row.append(title, date);
+      return row;
+    }));
+    if (!upcoming.length) {
+      const empty = document.createElement("li");
+      empty.textContent = "There are no open or upcoming exams.";
+      document.querySelector("#upcoming-exams").append(empty);
+    }
     list("exam-list", catalog.exams.filter((e) => e.state === "draft" || !closed(e)), (item, exam) => {
       const state = exam.state === "draft" ? "Draft" : Date.parse(exam.opens_at) > Date.now() ? "Scheduled" : "Open";
       item.textContent = `${exam.title} · ${exam.subject} · ${state} · ${stamp(exam.opens_at)}`;
@@ -285,6 +321,22 @@ export async function mountAdmin(container, action, refreshRoster) {
   }
 
   get("student-section").addEventListener("change", studentList);
+  async function showRetention() {
+    const policy = await op("get_retention");
+    if (!policy?.keep_days) return;
+    get("retention-summary").textContent = `${policy.keep_days} days · ${policy.reference}`;
+    get("retention-form").elements.days.value = policy.keep_days;
+    get("retention-form").elements.reference.value = policy.reference;
+  }
+  get("retention-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const fields = event.currentTarget.elements;
+    const data = { days: fields.days.valueAsNumber, reference: fields.reference.value, approved: fields.approved.checked };
+    if (await op("configure_retention", data, "School retention policy saved.")) {
+      fields.approved.checked = false;
+      await showRetention();
+    }
+  });
   get("rubric-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -399,4 +451,14 @@ export async function mountAdmin(container, action, refreshRoster) {
     } finally { confirmImport.disabled = false; }
   });
   await render();
+  return (view) => {
+    for (const panel of container.querySelectorAll("[data-admin-view]")) panel.hidden = panel.dataset.adminView !== view;
+    if (view !== "exams") get("qr-print").hidden = true;
+    if (view !== "teachers") {
+      get("teacher-link").value = "";
+      get("teacher-link-label").hidden = true;
+    }
+    report("");
+    if (view === "archive") void showRetention();
+  };
 }

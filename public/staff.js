@@ -10,7 +10,12 @@ const markStatus = document.querySelector("#mark-status");
 const markForm = document.querySelector("#mark-form");
 const player = document.querySelector("#recording-player");
 const retake = document.querySelector("#retake");
+const deleteAudio = document.querySelector("#delete-audio");
 const admin = document.querySelector("#admin");
+const navigation = document.querySelector("#workspace-nav");
+const overview = document.querySelector("#workspace-metrics");
+const rosterPanel = document.querySelector("#roster-panel");
+const signInPanel = document.querySelector("#sign-in-panel");
 const schoolTime = new Intl.DateTimeFormat("en-AE", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai",
 });
@@ -22,6 +27,18 @@ const filterFields = {
 let rows = [];
 let detail;
 let staff;
+let adminView;
+let selectedView = "overview";
+const intent = new URLSearchParams(location.search).get("role");
+if (intent === "teacher" || intent === "admin") {
+  document.querySelector("#sign-in-title").textContent = intent === "admin" ? "Administrator Sign In" : "Teacher Sign In";
+}
+
+const coreViews = {
+  overview: ["Overview", "Assigned exam activity and class totals."],
+  roster: ["Exam Roster", "Filter by exam, class, or submission status to find the next recording."],
+  archive: ["Archive", "Review closed exams and their recordings."],
+};
 
 async function call(path, body) {
   const response = await fetch(`/api/staff/${path}`, body === undefined ? {} : {
@@ -46,9 +63,10 @@ function button(text, handler) {
 }
 
 function filteredRows() {
-  return rows.filter((row) => Array.from(filters.querySelectorAll("select")).every(
-    (select) => !select.value || row[select.name] === select.value,
-  ));
+  const activeFilters = Array.from(filters.querySelectorAll("select"));
+  return rows.filter((row) =>
+    (selectedView !== "archive" || row.window_status === "Closed") &&
+    activeFilters.every((select) => !select.value || row[select.name] === select.value));
 }
 
 function showRoster() {
@@ -56,15 +74,44 @@ function showRoster() {
   const count = (value) => visible.filter((row) => row.submission_status === value).length;
   document.querySelector("#totals").textContent =
     `${visible.length} expected · ${visible.length - count("Missing")} submitted · ${count("Missing")} missing · ${count("Marked")} marked`;
+  overview.replaceChildren(...[
+    ["Expected", visible.length], ["Submitted", visible.length - count("Missing")],
+    ["Missing", count("Missing")], ["Marked", count("Marked")],
+  ].map(([label, value]) => {
+    const card = document.createElement("div");
+    card.className = "metric";
+    const number = document.createElement("strong");
+    number.textContent = value;
+    const caption = document.createElement("span");
+    caption.textContent = label;
+    card.append(number, caption);
+    return card;
+  }));
   students.replaceChildren(...visible.map((row) => {
     const item = document.createElement("li");
     const caption = document.createElement("span");
-    caption.textContent = [row.student_name, row.exam_title, row.grade_label, row.section_label,
-      row.submission_status, ...(row.retake_open ? ["Retake open"] : [])].join(" · ");
-    item.append(caption);
+    caption.className = "student-identity";
+    const name = document.createElement("strong");
+    name.dir = "auto";
+    name.textContent = row.student_name;
+    const context = document.createElement("small");
+    context.dir = "auto";
+    context.textContent = [row.exam_title, row.grade_label, row.section_label].join(" · ");
+    const state = document.createElement("span");
+    state.className = "student-status";
+    state.dataset.status = row.submission_status;
+    state.textContent = row.retake_open ? `${row.submission_status} · Retake open` : row.submission_status;
+    caption.append(name, context);
+    item.append(caption, state);
     if (row.official_attempt_id) item.append(button("Open Recording", () => openMark(row.official_attempt_id)));
     return item;
   }));
+  if (!visible.length) {
+    const item = document.createElement("li");
+    item.className = "student-empty";
+    item.textContent = rows.length ? "No students match these filters." : "There are no exams on this roster yet.";
+    students.append(item);
+  }
 }
 
 async function refreshRoster() {
@@ -85,6 +132,61 @@ async function refreshRoster() {
   showRoster();
 }
 
+function navigate(view, views, { focus = true } = {}) {
+  selectedView = view;
+  const adminSection = staff.role === "administrator" && !["overview", "roster"].includes(view);
+  const title = document.querySelector("#workspace-title");
+  const [label, subtitle] = views[view];
+  title.textContent = view === "overview"
+    ? staff.role === "administrator" ? "Administrator Dashboard" : "Teacher Dashboard"
+    : label;
+  title.tabIndex = -1;
+  document.querySelector("#workspace-subtitle").textContent = view === "overview" && staff.role === "administrator"
+    ? "Monitor school exam activity and manage the next speaking session." : subtitle;
+  rosterPanel.hidden = adminSection;
+  overview.hidden = view !== "overview";
+  document.querySelector("#exam-overview").hidden = view !== "overview" || staff.role !== "administrator";
+  marking.hidden = true;
+  player.removeAttribute("src");
+  player.load();
+  admin.hidden = !adminSection;
+  if (adminSection) adminView?.(view);
+  if (!adminSection) {
+    const filter = filters.querySelector('[name="window_status"]');
+    if (filter) filter.value = view === "archive" ? "Closed" : "";
+    showRoster();
+  }
+  navigation.querySelectorAll("button").forEach((button) => {
+    if (button.dataset.view === view) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+  if (focus) title.focus({ preventScroll: true });
+}
+
+async function showWorkspace(profile) {
+  staff = profile;
+  signInPanel.hidden = true;
+  roster.hidden = false;
+  document.body.classList.add("workspace-active");
+  document.querySelector("#account").hidden = false;
+  document.querySelector("#account-name").textContent = profile.full_name;
+  document.querySelector("#workspace-role").textContent = profile.role === "administrator" ? "School administration" : "Teacher workspace";
+  status.textContent = "";
+  let views = coreViews;
+  if (profile.role === "administrator") {
+    const { mountAdmin, adminViews } = await import("/admin.js");
+    adminView = await mountAdmin(admin, action, refreshRoster);
+    views = { overview: coreViews.overview, roster: coreViews.roster, ...adminViews };
+  }
+  navigation.replaceChildren(...Object.entries(views).map(([key, [label]]) => {
+    const control = button(label, () => navigate(key, views));
+    control.dataset.view = key;
+    return control;
+  }));
+  await refreshRoster();
+  navigate(selectedView, views, { focus: false });
+}
+
 async function openMark(id) {
   marking.hidden = false;
   markStatus.textContent = "Loading recording…";
@@ -94,7 +196,11 @@ async function openMark(id) {
     markTitle.focus();
     document.querySelector("#mark-meta").textContent =
       `${detail.title} · ${detail.grade} · ${detail.section} · ${Math.floor(detail.durationMs / 1000)} seconds · ${schoolTime.format(new Date(detail.submittedAt))}`;
-    player.src = detail.audio;
+    player.hidden = !detail.audio;
+    document.querySelector("#refresh-audio").hidden = !detail.audio;
+    document.querySelector("#deleted-audio").hidden = !detail.retention?.deletedAt;
+    deleteAudio.hidden = !detail.retention?.eligible;
+    if (detail.audio) player.src = detail.audio;
     markForm.elements.mark.max = detail.maxMark;
     markForm.elements.mark.value = detail.mark ?? "";
     markForm.elements.feedback.value = detail.feedback ?? "";
@@ -166,6 +272,20 @@ retake.addEventListener("click", async () => {
 });
 
 document.querySelector("#refresh-audio").addEventListener("click", () => detail && openMark(detail.id));
+deleteAudio.addEventListener("click", async () => {
+  if (!detail?.retention?.eligible ||
+      !confirm("Permanently delete this recording under the approved retention policy? Marks and submission history will be kept.")) return;
+  deleteAudio.disabled = true;
+  try {
+    await action({ action: "delete_audio", id: detail.id });
+    await openMark(detail.id);
+    markStatus.textContent = "Recording deleted. Marks and submission history are preserved.";
+  } catch (error) {
+    markStatus.textContent = error.message;
+  } finally {
+    deleteAudio.disabled = false;
+  }
+});
 document.querySelector("#next").addEventListener("click", () => {
   const unmarked = filteredRows().find((row) => row.official_attempt_id && row.official_attempt_id !== detail?.id
     && row.submission_status !== "Marked");
@@ -189,22 +309,19 @@ form.addEventListener("submit", async (event) => {
   trigger.disabled = true;
   status.textContent = "Signing in…";
   try {
-    staff = await call("login", Object.fromEntries(new FormData(form)));
+    const profile = await call("login", Object.fromEntries(new FormData(form)));
     form.reset();
-    form.hidden = true;
-    roster.hidden = false;
-    status.textContent = `Signed in as ${staff.full_name}.`;
-    await refreshRoster();
-    if (staff.role === "administrator") {
-      const { mountAdmin } = await import("/admin.js");
-      await mountAdmin(admin, action, refreshRoster);
-    }
+    await showWorkspace(profile);
   } catch (error) {
     status.textContent = error.message;
   } finally {
     trigger.disabled = false;
   }
 });
+
+call("me").then((profile) => {
+  if (!staff) return showWorkspace(profile);
+}).catch(() => {});
 
 signOut.addEventListener("click", async () => {
   signOut.disabled = true;

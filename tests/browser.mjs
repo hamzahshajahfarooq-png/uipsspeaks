@@ -40,9 +40,12 @@ try {
     await route.fulfill({ status: 200 });
   });
   await page.goto(origin);
-  await page.getByRole("heading", { name: "UIPS Speaks", exact: true }).waitFor();
-  await page.getByRole("link", { name: "Staff Sign In" }).click();
-  await page.getByRole("heading", { name: "Staff Sign In" }).waitFor();
+  await page.getByRole("heading", { name: /UIPS\s*Speaks/ }).waitFor();
+  for (const role of ["Student Access", "Teacher Access", "Admin Access"]) {
+    await page.getByRole("link", { name: new RegExp(role) }).waitFor();
+  }
+  await page.getByRole("link", { name: /Teacher Access/ }).click();
+  await page.getByRole("heading", { name: "Teacher Sign In" }).waitFor();
   await page.goto(`${origin}/exam?exam=${exam}&section=${section}`);
   await page.getByRole("heading", { name: fixtures.info.title }).waitFor();
   assert.equal(await page.locator("#exam-instructions").evaluate((node) => getComputedStyle(node).direction), "rtl");
