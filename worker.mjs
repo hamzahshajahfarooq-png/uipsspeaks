@@ -273,7 +273,7 @@ async function inviteTeacher(env, call, data, url) {
   const catalog = await call("admin", { p_action: "catalog", p_data: {} });
   if (catalog?.error) return catalog;
   const teacher = catalog?.teachers?.find((entry) => entry.id === data?.id);
-  if (!teacher) return { error: "invalid" };
+  if (!teacher?.email) return { error: "invalid" };
   const setup = new URL("/setup", url).href;
   if (data?.mode === "link") {
     let userId;

@@ -10,8 +10,15 @@ try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
   const catalog = {
     years: [{ id: "year-fixture", label: "Fictional year" }],
-    sections: [{ id: section, grade: "Grade 1", section: "Section A" }],
-    teachers: [], assignments: [], students: [],
+    sections: [
+      { id: section, grade: "Grade 1", section: "Section A" },
+      { id: "another-section", grade: "Grade 2", section: "Section A" },
+    ],
+    teachers: [{ id: "T02", name: "Mrs. Fictional", email: null }], assignments: [],
+    students: [
+      { year: "year-fixture", section, number: "001", name: "Fictional First" },
+      { year: "year-fixture", section: "another-section", number: "002", name: "Fictional Second" },
+    ],
     exams: [{
       id: exam, title: "Fictional QR exam", subject: "English", state: "scheduled",
       opens_at: new Date(Date.now() - 60000).toISOString(),
@@ -35,6 +42,17 @@ try {
   await page.getByLabel("Password", { exact: true }).fill("fictional-password");
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
   await page.getByRole("heading", { name: "Administrator Dashboard" }).waitFor();
+  await page.getByRole("button", { name: "Grades & Sections", exact: true }).click();
+  await page.getByText("Grade 1 · 1 student", { exact: true }).click();
+  await page.getByText("Fictional First · 001", { exact: true }).waitFor();
+  assert.equal(await page.getByText("Fictional Second · 002", { exact: true }).isVisible(), false);
+  await page.getByText("Grade 2 · 1 student", { exact: true }).click();
+  await page.getByText("Fictional Second · 002", { exact: true }).waitFor();
+  assert.equal(await page.getByText("Fictional First · 001", { exact: true }).isVisible(), false);
+  assert.equal(await page.getByRole("button", { name: "Add Section", exact: true }).count(), 0);
+  await page.getByRole("button", { name: "Teachers", exact: true }).click();
+  await page.getByText("Mrs. Fictional · Email not available", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Send Invitation", exact: true }).count(), 0);
   await page.getByRole("button", { name: "Students & Imports", exact: true }).click();
   await page.getByLabel("Roster file").setInputFiles({
     name: "fictional-teachers.csv", mimeType: "text/csv",

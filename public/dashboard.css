@@ -148,6 +148,11 @@
 #admin form { max-width: 38rem; }
 #admin ul { padding-inline-start: 1.2rem; line-height: 1.55; }
 #admin li { margin-block: .25rem; overflow-wrap: anywhere; }
+.grade-roster { margin-block-start: 1rem; }
+.grade-roster details { border: 1px solid var(--workspace-line); border-radius: .7rem; margin-block-end: .65rem; padding: .45rem .85rem; }
+.grade-roster summary { color: var(--workspace-ink); }
+.grade-roster details[open] summary { border-block-end: 1px solid var(--workspace-line); }
+.grade-roster h3 { font-size: 1rem; margin-block: .85rem .35rem; }
 #admin input, #admin select, #admin textarea, .workspace-panel input, .workspace-panel select, .workspace-panel textarea { border-color: #a7b9c5; }
 
 .workspace-content > :not([hidden]), #admin > [data-admin-view]:not([hidden]) {

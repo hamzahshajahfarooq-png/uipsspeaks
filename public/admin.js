@@ -2,7 +2,7 @@ import { readXlsx, qrImage } from "/vendor/admin-tools.js";
 
 export const adminViews = {
   years: ["Academic Years", "Set up the years used to organize exams and enrollments."],
-  grades: ["Grades & Sections", "Manage the grade and section labels used by the school."],
+  grades: ["Grades & Sections", "Expand a grade to see its students by section."],
   teachers: ["Teachers", "Assign subjects and classes, and prepare staff access."],
   imports: ["Students & Imports", "Review the student roster and preview imports before saving."],
   exams: ["Exams", "Schedule exams, generate section QR codes, and issue private student codes."],
@@ -81,13 +81,8 @@ export async function mountAdmin(container, action, refreshRoster) {
       </form>
     </section>
     <section data-admin-view="grades" hidden>
-      <ul id="section-list"></ul>
-      <form id="section-form">
-        <label>Grade label<input name="grade" required maxlength="40"></label>
-        <label>Section label<input name="section" required maxlength="40"></label>
-        <label>Grade order<input type="number" name="sortOrder" required min="1" max="100"></label>
-        <button class="primary">Add Section</button>
-      </form>
+      <label>Academic year<select id="grade-year"></select></label>
+      <div id="grade-roster" class="grade-roster"></div>
     </section>
     <section data-admin-view="teachers" hidden>
       <ul id="teacher-list"></ul>
@@ -111,8 +106,6 @@ export async function mountAdmin(container, action, refreshRoster) {
         <ul id="import-preview"></ul>
         <button id="confirm-import" class="primary" type="button" hidden>Confirm Import</button>
       </form>
-      <label>Browse students by section<select id="student-section"></select></label>
-      <ul id="student-list"></ul>
     </section>
     <section data-admin-view="exams" hidden>
       <ul id="exam-list"></ul>
@@ -182,9 +175,49 @@ export async function mountAdmin(container, action, refreshRoster) {
     }
   }
 
-  function studentList() {
-    list("student-list", catalog.students.filter((student) => student.section === get("student-section").value),
-      (item, student) => { item.textContent = `${student.name} · ${student.number}`; });
+  function showGrades() {
+    const selectedYear = get("grade-year").value;
+    const container = get("grade-roster");
+    const expanded = new Set(Array.from(container.querySelectorAll("details[open]"), (group) => group.dataset.grade));
+    const grades = new Map();
+    const students = new Map();
+    for (const section of catalog.sections) {
+      if (!grades.has(section.grade)) grades.set(section.grade, []);
+      grades.get(section.grade).push(section);
+    }
+    for (const student of catalog.students) {
+      if (student.year !== selectedYear) continue;
+      if (!students.has(student.section)) students.set(student.section, []);
+      students.get(student.section).push(student);
+    }
+    container.replaceChildren(...Array.from(grades, ([grade, sections]) => {
+      const group = document.createElement("details");
+      group.setAttribute("name", "grade-roster");
+      group.dataset.grade = grade;
+      group.open = expanded.has(grade);
+      const summary = document.createElement("summary");
+      const total = sections.reduce((count, section) => count + (students.get(section.id)?.length ?? 0), 0);
+      summary.textContent = `${grade} · ${total} ${total === 1 ? "student" : "students"}`;
+      group.append(summary);
+      for (const section of sections) {
+        const heading = document.createElement("h3");
+        heading.textContent = section.section;
+        const roster = document.createElement("ul");
+        for (const student of students.get(section.id) ?? []) {
+          const row = document.createElement("li");
+          row.dir = "auto";
+          row.textContent = `${student.name} · ${student.number}`;
+          roster.append(row);
+        }
+        if (!roster.childElementCount) {
+          const empty = document.createElement("li");
+          empty.textContent = "No students enrolled for this year.";
+          roster.append(empty);
+        }
+        group.append(heading, roster);
+      }
+      return group;
+    }));
   }
 
   async function qrLinks(exam) {
@@ -234,16 +267,18 @@ export async function mountAdmin(container, action, refreshRoster) {
     container.querySelectorAll('select[name="yearId"]').forEach((select) => options(select, years));
     options(get("assign-form").elements.sectionId, sections);
     options(get("assign-form").elements.teacherId, catalog.teachers.map((t) => [t.id, t.name]));
-    options(get("student-section"), sections);
+    const gradeYear = get("grade-year");
+    options(gradeYear, years);
+    if (!gradeYear.value && years.length) gradeYear.value = years[0][0];
+    gradeYear.options[0].disabled = true;
     list("year-list", catalog.years, (item, year) => { item.textContent = year.label; });
-    list("section-list", sections, (item, entry) => { item.textContent = entry[1]; });
     list("teacher-list", catalog.teachers, (item, teacher) => {
-      item.textContent = [teacher.name, teacher.email].join(" · ");
-      if (!teacher.linked) item.append(actionButton("Send Invitation", async () => {
+      item.textContent = [teacher.name, teacher.email || "Email not available"].join(" · ");
+      if (teacher.email && !teacher.linked) item.append(actionButton("Send Invitation", async () => {
         if (!confirm(`Send a school account invitation to ${teacher.email}?`)) return;
         if (await op("invite_teacher", { id: teacher.id }, "Invitation sent.")) await render();
       }));
-      item.append(actionButton(teacher.linked ? "Create Password Reset Link" : "Create Setup Link", async () => {
+      if (teacher.email) item.append(actionButton(teacher.linked ? "Create Password Reset Link" : "Create Setup Link", async () => {
         if (!confirm(`Create a private password link for ${teacher.name}?`)) return;
         const result = await op("invite_teacher", { id: teacher.id, mode: "link" },
           "Share this link privately with the named teacher.");
@@ -274,7 +309,7 @@ export async function mountAdmin(container, action, refreshRoster) {
         item.append(assignmentList);
       }
     });
-    studentList();
+    showGrades();
     get("exam-sections").replaceChildren(...sections.map(([id, label]) => {
       const tag = document.createElement("label");
       tag.className = "check";
@@ -337,7 +372,7 @@ export async function mountAdmin(container, action, refreshRoster) {
     }
   }
 
-  get("student-section").addEventListener("change", studentList);
+  get("grade-year").addEventListener("change", showGrades);
   async function showRetention() {
     const policy = await op("get_retention");
     if (!policy?.keep_days) return;
@@ -378,7 +413,7 @@ export async function mountAdmin(container, action, refreshRoster) {
       }
     } finally { event.submitter.disabled = false; }
   });
-  for (const [id, operation] of [["year-form", "create_year"], ["section-form", "add_section"], ["assign-form", "assign"], ["new-exam", "create_exam"]]) {
+  for (const [id, operation] of [["year-form", "create_year"], ["assign-form", "assign"], ["new-exam", "create_exam"]]) {
     get(id).addEventListener("submit", async (event) => {
       event.preventDefault();
       const form = event.currentTarget;
@@ -427,10 +462,10 @@ export async function mountAdmin(container, action, refreshRoster) {
       for (const [index, cells] of body.entries()) {
         if (!cells.some(Boolean)) continue;
         const [id, name, third, grade, section] = cells;
-        const email = third?.toLowerCase();
+        const email = third?.toLowerCase() || null;
         const key = kind === "teachers" ? id : `${id}|${third}`;
         let error = !id || !name ? "ID and name are required." : seen.has(key) ? "Duplicate ID in file." : "";
-        if (!error && kind === "teachers") {
+        if (!error && kind === "teachers" && email) {
           if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) error = "School email is invalid.";
           if (seen.has(email) || existing.some((t) => t.email === email && t.id !== id)) error = "Email is already used.";
           seen.add(email);
