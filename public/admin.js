@@ -1,0 +1,402 @@
+import { readXlsx, qrImage } from "/vendor/admin-tools.js";
+
+const formats = {
+  teachers: ["teacher ID", "full name", "school email"],
+  students: ["student ID", "full name", "academic year", "grade", "section"],
+};
+
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i];
+    if (char === '"' && quoted && text[i + 1] === '"') {
+      field += '"';
+      i += 1;
+    } else if (char === '"') quoted = !quoted;
+    else if (!quoted && (char === "," || char === "\n")) {
+      row.push(field.trim());
+      field = "";
+      if (char === "\n") { rows.push(row); row = []; }
+    } else if (char !== "\r" || quoted) field += char;
+  }
+  if (quoted) throw new Error("The CSV has an unfinished quoted field.");
+  if (field || row.length) rows.push([...row, field.trim()]);
+  return rows;
+}
+
+const stamp = (v) => v ? new Intl.DateTimeFormat("en-AE", {
+  dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai",
+}).format(new Date(v)) : "";
+
+function saveCsv(name, rows, headers = Object.keys(rows[0] ?? {})) {
+  const quote = (entry) => {
+    const value = String(entry ?? "");
+    const safe = /^[\s]*[=+\-@\t\r]/.test(value) ? "'" + value : value;
+    return '"' + safe.replaceAll('"', '""') + '"';
+  };
+  const lines = [headers.map(quote).join(","), ...rows.map((row) => headers.map((key) => quote(row[key])).join(","))];
+  const url = URL.createObjectURL(new Blob(["\uFEFF", lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  const download = document.createElement("a");
+  download.href = url;
+  download.download = name;
+  download.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function actionButton(label, run) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.className = "secondary";
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try { await run(); } finally { button.disabled = false; }
+  });
+  return button;
+}
+
+export async function mountAdmin(container, action, refreshRoster) {
+  container.hidden = false;
+  container.innerHTML = `
+    <h2>School administration</h2>
+    <p id="admin-status" role="status"></p>
+    <details><summary>Academic Years</summary>
+      <ul id="year-list"></ul>
+      <form id="year-form">
+        <label>Academic year label<input name="label" required maxlength="40"></label>
+        <label>Start date<input type="date" name="startsOn"></label>
+        <label>End date<input type="date" name="endsOn"></label>
+        <button class="primary">Add Academic Year</button>
+      </form>
+    </details>
+    <details><summary>Grades &amp; Sections</summary>
+      <ul id="section-list"></ul>
+      <form id="section-form">
+        <label>Grade label<input name="grade" required maxlength="40"></label>
+        <label>Section label<input name="section" required maxlength="40"></label>
+        <label>Grade order<input type="number" name="sortOrder" required min="1" max="100"></label>
+        <button class="primary">Add Section</button>
+      </form>
+    </details>
+    <details><summary>Teachers</summary>
+      <ul id="teacher-list"></ul>
+      <label id="teacher-link-label" hidden>Private teacher setup link
+        <input id="teacher-link" type="url" readonly autocomplete="off">
+      </label>
+      <form id="assign-form">
+        <label>Teacher<select name="teacherId" required></select></label>
+        <label>Academic year<select name="yearId" required></select></label>
+        <label>Section<select name="sectionId" required></select></label>
+        <label>Subject<select name="subject"><option>English</option><option>Arabic</option></select></label>
+        <button class="primary">Add Assignment</button>
+      </form>
+    </details>
+    <details><summary>Students and Roster Imports</summary>
+      <form id="import-form">
+        <label>Roster type<select name="kind"><option value="teachers">Teachers</option><option value="students">Students</option></select></label>
+        <label>Roster file<input name="file" type="file" accept=".csv,.xlsx" required></label>
+        <button class="secondary" type="button" id="template">Download CSV Template</button>
+        <button class="primary">Preview Import</button>
+        <ul id="import-preview"></ul>
+        <button id="confirm-import" class="primary" type="button" hidden>Confirm Import</button>
+      </form>
+      <label>Browse students by section<select id="student-section"></select></label>
+      <ul id="student-list"></ul>
+    </details>
+    <details open><summary>Exams</summary>
+      <ul id="exam-list"></ul>
+      <form id="rubric-form" hidden>
+        <label>Rubric criteria, one per line (label | maximum)
+          <textarea name="rubric" rows="4" placeholder="Clarity | 10"></textarea>
+        </label>
+        <button class="primary">Save Rubric</button>
+      </form>
+      <form id="new-exam">
+        <label>Exam title<input name="title" required maxlength="120"></label>
+        <label>Subject<select name="subject"><option>English</option><option>Arabic</option></select></label>
+        <label>Academic year<select name="yearId" required></select></label>
+        <fieldset><legend>Participating sections</legend><div id="exam-sections"></div></fieldset>
+        <label>Opens (Dubai time)<input name="opensAt" type="datetime-local" required></label>
+        <label>Closes (Dubai time)<input name="closesAt" type="datetime-local" required></label>
+        <label>Instructions<textarea name="instructions" dir="auto" rows="3"></textarea></label>
+        <label>Speaking prompt<textarea name="prompt" dir="auto" rows="3"></textarea></label>
+        <label>Maximum mark<input name="maximumMark" type="number" min=".01" step=".01" value="20" required></label>
+        <label>Minimum recording seconds<input name="minimumSeconds" type="number" min="1" max="360" value="120" required></label>
+        <label>Maximum recording seconds<input name="maximumSeconds" type="number" min="1" max="360" value="240" required></label>
+        <label class="check"><input name="teacherRetakes" type="checkbox"> Allow assigned teachers to open retakes</label>
+        <button class="primary">Save Exam Draft</button>
+      </form>
+    </details>
+    <details><summary>Recordings &amp; Results</summary><p>Use the exam roster above to open recordings and filter results.</p><ul id="current-results"></ul></details>
+    <details><summary>Archive</summary><ul id="archive"></ul></details>
+    <section id="qr-print" hidden></section>
+  `;
+
+  const get = (id) => container.querySelector("#" + id);
+  const report = (message) => { get("admin-status").textContent = message; };
+  const admin = (operation, data) => action({ action: "admin", operation, data });
+  const list = (id, values, render) => get(id).replaceChildren(...values.map((value) => {
+    const item = document.createElement("li");
+    render(item, value);
+    return item;
+  }));
+  let catalog;
+  let staged;
+  let rubricExam;
+
+  function options(select, entries) {
+    const old = select.value;
+    select.replaceChildren(new Option("Choose…", ""), ...entries.map(([id, label]) => new Option(label, id)));
+    if (entries.some(([key]) => key === old)) select.value = old;
+  }
+
+  async function op(operation, data, success) {
+    try {
+      const result = await admin(operation, data);
+      if (success) report(success);
+      return result;
+    } catch (error) {
+      report(error.message);
+      return null;
+    }
+  }
+
+  function studentList() {
+    list("student-list", catalog.students.filter((student) => student.section === get("student-section").value),
+      (item, student) => { item.textContent = `${student.name} · ${student.number}`; });
+  }
+
+  async function qrLinks(exam) {
+    const print = get("qr-print");
+    print.hidden = false;
+    print.replaceChildren();
+    try {
+      for (const id of exam.sections) {
+        const section = catalog.sections.find((entry) => entry.id === id);
+        const url = new URL("/exam", location.origin);
+        url.search = new URLSearchParams({ exam: exam.id, section: id });
+        const block = document.createElement("article");
+        const title = document.createElement("h3");
+        title.textContent = `${exam.title} · ${section.grade} · ${section.section}`;
+        const img = document.createElement("img");
+        img.alt = "QR code for " + title.textContent;
+        img.src = await qrImage(url.href, { width: 240, margin: 2 });
+        const link = document.createElement("a");
+        link.href = url.href;
+        link.textContent = "Open Exam Link";
+        block.append(title, img, link, actionButton("Copy Link", async () => {
+          try { await navigator.clipboard.writeText(url.href); report("Exam link copied."); }
+          catch { report("Copy was blocked. Open the link to copy its address."); }
+        }));
+        print.append(block);
+      }
+      print.append(actionButton("Print QR Codes", () => window.print()));
+      print.scrollIntoView({ block: "nearest" });
+    } catch (error) { report(error.message); }
+  }
+
+  async function exportResults(exam) {
+    const rows = await op("export", { id: exam.id });
+    if (rows) saveCsv("uips-exam-results.csv", rows.map((row) =>
+      ({ ...row, "Submission time": stamp(row["Submission time"]) })), [
+      "Student ID", "Name", "Grade", "Section", "Exam", "Subject", "Submission status", "Submission time",
+      "Duration (seconds)", "Mark", "Maximum mark", "Marking teacher",
+    ]);
+  }
+
+  async function render() {
+    catalog = await admin("catalog");
+    const years = catalog.years.map((y) => [y.id, y.label]);
+    const sections = catalog.sections.map((s) => [s.id, `${s.grade} · ${s.section}`]);
+    container.querySelectorAll('select[name="yearId"]').forEach((select) => options(select, years));
+    options(get("assign-form").elements.sectionId, sections);
+    options(get("assign-form").elements.teacherId, catalog.teachers.map((t) => [t.id, t.name]));
+    options(get("student-section"), sections);
+    list("year-list", catalog.years, (item, year) => { item.textContent = year.label; });
+    list("section-list", sections, (item, entry) => { item.textContent = entry[1]; });
+    list("teacher-list", catalog.teachers, (item, teacher) => {
+      const assignments = catalog.assignments.filter((a) => a.teacher_id === teacher.id)
+        .map((a) => `${sections.find(([id]) => id === a.section_id)?.[1]} · ${a.subject}`);
+      item.textContent = [teacher.name, teacher.email, ...assignments].join(" · ");
+      if (!teacher.linked) item.append(actionButton("Send Invitation", async () => {
+        if (!confirm(`Send a school account invitation to ${teacher.email}?`)) return;
+        if (await op("invite_teacher", { id: teacher.id }, "Invitation sent.")) await render();
+      }));
+      item.append(actionButton(teacher.linked ? "Create Password Reset Link" : "Create Setup Link", async () => {
+        if (!confirm(`Create a private password link for ${teacher.name}?`)) return;
+        const result = await op("invite_teacher", { id: teacher.id, mode: "link" },
+          "Share this link privately with the named teacher.");
+        if (!result?.link) return;
+        get("teacher-link").value = result.link;
+        get("teacher-link-label").hidden = false;
+        get("teacher-link").focus();
+        get("teacher-link").select();
+        await render();
+      }));
+    });
+    studentList();
+    get("exam-sections").replaceChildren(...sections.map(([id, label]) => {
+      const tag = document.createElement("label");
+      tag.className = "check";
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.name = "sections";
+      check.value = id;
+      tag.append(check, label);
+      return tag;
+    }));
+    const closed = (e) => e.state === "closed" || Date.parse(e.closes_at) <= Date.now();
+    list("exam-list", catalog.exams.filter((e) => e.state === "draft" || !closed(e)), (item, exam) => {
+      const state = exam.state === "draft" ? "Draft" : Date.parse(exam.opens_at) > Date.now() ? "Scheduled" : "Open";
+      item.textContent = `${exam.title} · ${exam.subject} · ${state} · ${stamp(exam.opens_at)}`;
+      item.append(actionButton(exam.state === "draft" ? "Schedule Exam" : "Close Exam", async () => {
+        const operation = exam.state === "draft" ? "schedule_exam" : "close_exam";
+        if (!confirm(exam.state === "draft" ? "Use the current roster for this exam?" : "Close this exam to new recordings?")) return;
+        if (await op(operation, { id: exam.id }, "Exam updated.")) { await render(); await refreshRoster(); }
+      }));
+      if (exam.state !== "draft") {
+        item.append(actionButton("Section Links and QR Codes", () => qrLinks(exam)));
+        item.append(actionButton("Generate Student Codes", async () => {
+          if (!confirm("Generate new private codes for this exam? Any previous codes for it will stop working.")) return;
+          const codes = await op("generate_codes", { id: exam.id }, "Codes downloaded. Give each student only their own code.");
+          if (codes) saveCsv("uips-private-exam-codes.csv", codes.map(({ name, number, grade, section, code }) =>
+            ({ name, number, grade, section, code })));
+        }));
+      } else {
+        item.append(actionButton("Edit Rubric", () => {
+          rubricExam = exam;
+          const form = get("rubric-form");
+          form.hidden = false;
+          form.elements.rubric.value = (exam.rubric ?? []).map((criterion) =>
+            `${criterion.label} | ${criterion.max}`).join("\n");
+          form.elements.rubric.focus();
+        }));
+      }
+    });
+    for (const [id, include] of [["archive", closed], ["current-results", (e) => !closed(e)]]) {
+      list(id, catalog.exams.filter((e) => e.state !== "draft" && include(e)), (item, exam) => {
+        item.textContent = `${exam.title} · ${exam.subject}`;
+        item.append(actionButton("Export Results", () => exportResults(exam)));
+      });
+    }
+  }
+
+  get("student-section").addEventListener("change", studentList);
+  get("rubric-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const rubric = form.elements.rubric.value.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+      const [label, max] = line.split("|");
+      return { label: label.trim(), max: Number(max) };
+    });
+    if (rubric.some((criterion) => !criterion.label || !Number.isFinite(criterion.max) || criterion.max <= 0)) {
+      report("Each rubric line needs a label and positive maximum separated by |.");
+      return;
+    }
+    if (rubric.length && Math.round(rubric.reduce((sum, criterion) => sum + criterion.max, 0) * 100) !==
+        Math.round(Number(rubricExam.max_mark) * 100)) {
+      report("Rubric maximums must add up to the exam's maximum mark.");
+      return;
+    }
+    event.submitter.disabled = true;
+    try {
+      if (await op("configure_rubric", { id: rubricExam.id, rubric }, "Rubric saved.")) {
+        form.hidden = true;
+        await render();
+      }
+    } finally { event.submitter.disabled = false; }
+  });
+  for (const [id, operation] of [["year-form", "create_year"], ["section-form", "add_section"], ["assign-form", "assign"], ["new-exam", "create_exam"]]) {
+    get(id).addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const data = new FormData(form);
+      const fields = Object.fromEntries(data);
+      if (id === "new-exam") {
+        fields.sections = data.getAll("sections");
+        fields.opensAt += ":00+04:00";
+        fields.closesAt += ":00+04:00";
+        fields.teacherRetakes = data.has("teacherRetakes");
+      }
+      event.submitter.disabled = true;
+      try {
+        if (await op(operation, fields, "Saved.")) { form.reset(); await render(); }
+      } finally { event.submitter.disabled = false; }
+    });
+  }
+
+  const importForm = get("import-form");
+  const confirmImport = get("confirm-import");
+  importForm.addEventListener("change", () => { confirmImport.hidden = true; staged = undefined; });
+  get("template").addEventListener("click", () => {
+    const kind = importForm.elements.kind.value;
+    saveCsv(`uips-${kind}-template.csv`, [], formats[kind]);
+  });
+  importForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    staged = undefined;
+    confirmImport.hidden = true;
+    try {
+      const file = importForm.elements.file.files[0];
+      const kind = importForm.elements.kind.value;
+      if (file.size > 2_000_000) throw new Error("Choose a roster file smaller than 2 MB.");
+      const cells = /\.xlsx$/i.test(file.name) ? await readXlsx(file) : parseCsv(await file.text());
+      const clean = cells.map((row) => row.map((cell) => String(cell ?? "").trim()));
+      const [header, ...body] = clean;
+      if (!header || !formats[kind].every((field, index) => header[index]?.toLowerCase() === field.toLowerCase())) {
+        throw new Error("The headers do not match the roster template.");
+      }
+      const seen = new Set();
+      let invalid = false;
+      const yearIds = new Map(catalog.years.map((year) => [year.label, year.id]));
+      const existing = kind === "teachers" ? catalog.teachers : catalog.students;
+      const rows = [];
+      const preview = [];
+      for (const [index, cells] of body.entries()) {
+        if (!cells.some(Boolean)) continue;
+        const [id, name, third, grade, section] = cells;
+        const email = third?.toLowerCase();
+        const key = kind === "teachers" ? id : `${id}|${third}`;
+        let error = !id || !name ? "ID and name are required." : seen.has(key) ? "Duplicate ID in file." : "";
+        if (!error && kind === "teachers") {
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) error = "School email is invalid.";
+          if (seen.has(email) || existing.some((t) => t.email === email && t.id !== id)) error = "Email is already used.";
+          seen.add(email);
+        }
+        if (!error && kind === "students" && (!yearIds.has(third) ||
+            !catalog.sections.some((entry) => entry.grade === grade && entry.section === section))) {
+          error = "Year, grade, or section does not match school labels.";
+        }
+        seen.add(key);
+        const update = kind === "teachers" ? existing.some((t) => t.id === id)
+          : existing.some((s) => s.number === id && s.year === yearIds.get(third));
+        preview.push(`Row ${index + 2} · ${name || "Unnamed"} · ${error || (update ? "Update" : "Add")}`);
+        if (error) invalid = true;
+        rows.push(kind === "teachers" ? { id, name, email } : { id, name, year: third, grade, section });
+      }
+      list("import-preview", preview, (item, line) => { item.textContent = line; });
+      if (!rows.length || rows.length > 1000) throw new Error("A file must contain 1–1,000 roster rows.");
+      if (invalid) throw new Error("Correct the highlighted rows in the file and preview it again.");
+      staged = { kind, rows };
+      confirmImport.hidden = false;
+      report(`${rows.length} rows ready to import.`);
+    } catch (error) { report(error.message); }
+  });
+  confirmImport.addEventListener("click", async () => {
+    if (!staged) return;
+    confirmImport.disabled = true;
+    try {
+      if (await op("import_" + staged.kind, staged.rows, "Roster imported.")) {
+        staged = undefined;
+        confirmImport.hidden = true;
+        get("import-preview").replaceChildren();
+        importForm.reset();
+        await render();
+      }
+    } finally { confirmImport.disabled = false; }
+  });
+  await render();
+}

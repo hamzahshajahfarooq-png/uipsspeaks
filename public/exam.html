@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Start Speaking Exam | UIPS Speaks</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/exam.js" defer></script>
+</head>
+<body>
+  <main class="portal staff">
+    <a class="back" href="/">UIPS Speaks</a>
+    <h1 id="exam-title" dir="auto">Start Speaking Exam</h1>
+    <p id="exam-subject"></p>
+    <p id="exam-instructions" dir="auto"></p>
+    <form id="exam-code" method="post">
+      <label>Student access code
+        <input name="code" type="text" autocapitalize="characters" spellcheck="false"
+          autocomplete="off" maxlength="20" required>
+      </label>
+      <button class="primary">Check Access Code</button>
+    </form>
+    <p id="exam-status" role="status"></p>
+    <section id="student-details" hidden>
+      <h2>Your exam details</h2>
+      <p id="student-name" dir="auto"></p>
+      <p id="student-section" dir="auto"></p>
+      <p id="student-exam" dir="auto"></p>
+      <section id="recording-controls">
+        <p id="speaking-prompt" dir="auto"></p>
+        <p id="deadline"></p>
+        <p class="timer" id="timer">0:00</p>
+        <p id="mic-status" role="status">Check your microphone before recording.</p>
+        <div class="actions recording-actions">
+          <button class="secondary" type="button" id="mic-check">Check Microphone</button>
+          <button class="primary" type="button" id="record" disabled>Record</button>
+          <button class="primary" type="button" id="submit" disabled>Stop &amp; Submit</button>
+        </div>
+        <progress id="upload-progress" max="100" hidden aria-label="Upload progress"></progress>
+        <button class="secondary" id="retry" hidden type="button">Retry Submission</button>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

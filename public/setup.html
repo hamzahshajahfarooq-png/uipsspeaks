@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Set Staff Password | UIPS Speaks</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/setup.js" defer></script>
+</head>
+<body>
+  <main class="portal staff">
+    <a class="back" href="/staff">Staff Sign In</a>
+    <h1>Set Staff Password</h1>
+    <form id="setup" method="post" hidden>
+      <label>New password <input type="password" name="password" minlength="12" maxlength="128" autocomplete="new-password" required></label>
+      <label>Confirm password <input type="password" name="confirm" minlength="12" maxlength="128" autocomplete="new-password" required></label>
+      <button class="primary">Set Password</button>
+    </form>
+    <p id="setup-status" role="status"></p>
+  </main>
+</body>
+</html>

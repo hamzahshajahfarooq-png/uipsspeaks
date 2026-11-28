@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Staff Sign In | UIPS Speaks</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/staff.js"></script>
+</head>
+<body>
+  <main class="portal staff">
+    <a class="back" href="/">UIPS Speaks</a>
+    <h1>Staff Sign In</h1>
+    <form id="sign-in" method="post">
+      <label>School email <input name="email" type="email" autocomplete="username" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="primary">Sign In</button>
+      <button class="secondary" type="button" id="recover">Reset Password</button>
+    </form>
+    <p id="status" role="status"></p>
+    <section id="roster" hidden>
+      <h2>Exam roster</h2>
+      <div id="filters" class="filters"></div>
+      <p id="totals" role="status"></p>
+      <ul id="students"></ul>
+      <section id="marking" hidden>
+        <h2 id="mark-title" tabindex="-1"></h2>
+        <p id="mark-meta" dir="auto"></p>
+        <audio id="recording-player" controls preload="metadata"></audio>
+        <button id="refresh-audio" class="secondary" type="button">Refresh Audio</button>
+        <form id="mark-form" method="post">
+          <label id="mark-label">Mark <input name="mark" type="number" min="0" step=".01" required></label>
+          <fieldset id="rubric" hidden><legend>Rubric scores</legend><div id="rubric-scores"></div></fieldset>
+          <label>Feedback <textarea name="feedback" maxlength="5000" rows="3"></textarea></label>
+          <div class="actions">
+            <button class="secondary" name="submit" value="draft">Save Draft</button>
+            <button class="primary" name="submit" value="final">Finalize Mark</button>
+            <button class="secondary" type="button" id="next">Next Unmarked</button>
+            <button class="secondary" type="button" id="retake" hidden>Open Retake</button>
+          </div>
+        </form>
+        <p id="mark-status" role="status"></p>
+        <ul id="previous"></ul>
+      </section>
+      <section id="admin" hidden></section>
+      <button class="secondary" type="button" id="sign-out">Sign Out</button>
+    </section>
+  </main>
+</body>
+</html>

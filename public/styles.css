@@ -1,0 +1,124 @@
+:root {
+  color-scheme: light;
+  font-family: "Segoe UI", Tahoma, system-ui, sans-serif;
+  color: #17283e;
+  background: #eef3f7;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: clamp(1rem, 5vw, 4rem);
+  min-block-size: 100svh;
+  display: grid;
+  place-items: center;
+}
+
+.portal {
+  inline-size: min(100%, 45rem);
+  padding: clamp(1.5rem, 6vw, 4.5rem);
+  background: #fff;
+  border: 1px solid #d1dfe9;
+  border-block-start: .35rem solid #087267;
+  border-radius: 1.4rem;
+  box-shadow: 0 1.5rem 3rem #17283e12;
+}
+
+.school {
+  margin-block: 0 1.1rem;
+  color: #34566a;
+  font-weight: 650;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(2.4rem, 8vw, 5rem);
+  line-height: 1.04;
+  letter-spacing: -.055em;
+}
+
+.intro { color: #425669; line-height: 1.55; }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-block-start: 2rem;
+}
+
+a, button {
+  min-block-size: 3rem;
+  padding: .75rem 1.15rem;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: .65rem;
+  font-weight: 650;
+  text-decoration: none;
+  transition: background-color 150ms, transform 150ms;
+}
+
+button { font: inherit; font-weight: 650; cursor: pointer; }
+button:disabled { cursor: wait; opacity: .72; }
+.staff h1 { font-size: clamp(2rem, 6vw, 3.3rem); }
+.staff:has(#roster:not([hidden])) { inline-size: min(100%, 72rem); }
+.back { padding-inline: 0; color: #09675e; }
+form { margin-block-start: 1.5rem; }
+form label { display: block; margin-block-end: 1rem; font-weight: 600; }
+input, select, textarea {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 3rem;
+  margin-block-start: .35rem;
+  padding: .6rem .75rem;
+  border: 1px solid #7893a8;
+  border-radius: .55rem;
+  font: inherit;
+  color: inherit;
+  background: white;
+}
+textarea { resize: vertical; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .75rem; }
+#roster { margin-block-start: 2rem; }
+#students { padding-inline-start: 1.25rem; }
+#students li { margin-block-end: .5rem; }
+#students button, #admin li button { margin: .25rem .25rem .25rem .5rem; }
+#marking, #admin { margin-block: 2rem; padding-block-start: 1rem; border-top: 1px solid #d1dfe9; }
+audio { display: block; margin-block: .75rem; max-inline-size: 100%; }
+details { border-block-end: 1px solid #d1dfe9; padding-block: .8rem; }
+summary { min-block-size: 2.75rem; display: list-item; align-content: center; cursor: pointer; font-weight: 650; }
+fieldset { border: 1px solid #d1dfe9; border-radius: .65rem; margin: 0 0 1rem; }
+#exam-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+.check { display: flex; align-items: center; gap: .5rem; min-block-size: 2.75rem; margin: 0; }
+.check input { inline-size: 1.2rem; min-block-size: 1.2rem; margin: 0; accent-color: #09675e; }
+#qr-print article { display: grid; justify-items: start; margin-block: 1rem; break-inside: avoid; }
+#qr-print img { max-inline-size: 100%; }
+#exam-instructions, #speaking-prompt { white-space: pre-wrap; }
+.timer { font-size: clamp(3rem, 14vw, 5rem); line-height: 1; margin-block: 1rem; font-variant-numeric: tabular-nums; }
+.recording-actions { margin-block: 1rem; }
+progress { display: block; inline-size: 100%; margin-block: 1rem; accent-color: #09675e; }
+[hidden] { display: none !important; }
+
+.primary { background: #09675e; color: #fff; }
+.primary:hover { background: #064c46; }
+.secondary { background: #f0f5f8; color: #123b50; border-color: #cbdce7; }
+.secondary:hover { background: #e3edf4; }
+a:active { transform: scale(.98); }
+:is(a, button, input, select, textarea, summary):focus-visible { outline: 3px solid #155db0; outline-offset: 3px; }
+
+@media (max-width: 32rem) {
+  .actions { display: grid; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  a, button { transition: none; }
+  a:active, button:active { transform: none; }
+}
+
+@media print {
+  body { display: block; padding: 0; background: white; }
+  .portal { padding: 0; border: 0; box-shadow: none; }
+  .portal:has(#qr-print:not([hidden])) :is(.back, h1, form, #status, #filters, #totals, #students, #marking, #sign-out, #roster > h2, #admin > h2, #admin-status, #admin > details),
+  #qr-print :is(a, button) { display: none !important; }
+}

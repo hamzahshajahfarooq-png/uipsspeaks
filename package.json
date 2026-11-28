@@ -1,0 +1,20 @@
+{
+  "name": "uips-speaks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild admin-tools.mjs --bundle --format=esm --platform=browser --outfile=public/vendor/admin-tools.js",
+    "check": "node --check worker.mjs && node --check public/staff.js && node --check public/exam.js && node --check public/admin.js && node --check public/pcm-worklet.js && node --check public/setup.js",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "qrcode": "1.5.4",
+    "read-excel-file": "9.3.20"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.65.1",
+    "wrangler": "4.169.0"
+  }
+}
