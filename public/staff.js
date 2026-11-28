@@ -4,11 +4,16 @@ const roster = document.querySelector("#roster");
 const students = document.querySelector("#students");
 const signOut = document.querySelector("#sign-out");
 const filters = document.querySelector("#filters");
+const statusFilters = document.querySelector("#status-filters");
 const marking = document.querySelector("#marking");
 const markTitle = document.querySelector("#mark-title");
 const markStatus = document.querySelector("#mark-status");
 const markForm = document.querySelector("#mark-form");
 const player = document.querySelector("#recording-player");
+const markSlider = document.querySelector("#mark-slider");
+const markInput = markForm.elements.mark;
+markSlider.addEventListener("input", () => { markInput.value = markSlider.value; });
+markInput.addEventListener("input", () => { markSlider.value = markInput.value || "0"; });
 const retake = document.querySelector("#retake");
 const deleteAudio = document.querySelector("#delete-audio");
 const admin = document.querySelector("#admin");
@@ -71,6 +76,10 @@ function filteredRows() {
 }
 
 function showRoster() {
+  const statusFilter = filters.querySelector('[name="submission_status"]');
+  for (const control of statusFilters.querySelectorAll("button")) {
+    control.setAttribute("aria-pressed", String(control.dataset.status === statusFilter?.value));
+  }
   const visible = filteredRows();
   const count = (value) => visible.filter((row) => row.submission_status === value).length;
   document.querySelector("#totals").textContent =
@@ -103,7 +112,14 @@ function showRoster() {
     state.dataset.status = row.submission_status;
     state.textContent = row.retake_open ? `${row.submission_status} · Retake open` : row.submission_status;
     caption.append(name, context);
-    item.append(caption, state);
+    const identity = document.createElement("span");
+    identity.className = "roster-identity";
+    const avatar = document.createElement("span");
+    avatar.className = "roster-avatar";
+    avatar.setAttribute("aria-hidden", "true");
+    avatar.textContent = row.student_name.trim().split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join("");
+    identity.append(avatar, caption);
+    item.append(identity, state);
     if (row.official_attempt_id) item.append(button("Open Recording", () => openMark(row.official_attempt_id)));
     return item;
   }));
@@ -130,6 +146,16 @@ async function refreshRoster() {
     label.append(select);
     return label;
   }));
+  const statuses = filters.querySelector('[name="submission_status"]');
+  statusFilters.replaceChildren(...Array.from(statuses.options, (option) => {
+    const control = button(option.textContent, () => {
+      statuses.value = option.value;
+      showRoster();
+    });
+    control.dataset.status = option.value;
+    return control;
+  }));
+  statusFilters.hidden = statuses.options.length < 2;
   showRoster();
 }
 
@@ -225,6 +251,9 @@ async function openMark(id) {
     const criteria = detail.rubric?.criteria ?? [];
     document.querySelector("#rubric").hidden = !criteria.length;
     document.querySelector("#mark-label").hidden = Boolean(criteria.length);
+    document.querySelector("#mark-slider-label").hidden = Boolean(criteria.length);
+    markSlider.max = detail.maxMark;
+    markSlider.value = detail.mark ?? "0";
     markForm.elements.mark.required = !criteria.length;
     document.querySelector("#rubric-scores").replaceChildren(...criteria.map((criterion, index) => {
       const label = document.createElement("label");

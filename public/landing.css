@@ -228,3 +228,50 @@
   .role-card:hover { translate: none; }
   [data-scroll-reveal] { transition: none; translate: none; opacity: 1; }
 }
+
+.home { background: radial-gradient(ellipse at 85% 22%, #e7eef4 0, transparent 42%), #f7f5ef; }
+.landing-hero {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
+  border-radius: 0;
+  overflow: visible;
+  background: transparent;
+  color: var(--ink);
+  min-height: clamp(20rem, 42vw, 32rem);
+}
+.landing-copy { padding-inline: 0 clamp(1rem, 3vw, 3rem); }
+.exam-languages { color: #745328; }
+.landing-copy h1 { color: #19394f; font-size: clamp(3.3rem, 8.8vw, 8rem); line-height: .98; max-inline-size: 9ch; }
+.landing-intro { color: #4b5d6b; }
+.voice-visual { background: none; }
+.voice-grid {
+  position: relative;
+  inline-size: min(100%, 22rem);
+  aspect-ratio: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(.25rem, 2vw, 1.25rem);
+  border-radius: 50%;
+  overflow: visible;
+  background: radial-gradient(circle at 29% 23%, #527b9a, #244f70 47%, #132c42 90%);
+  border: 1px solid #50748d;
+  box-shadow: 0 1.7rem 3.6rem #183e5740, inset 0 -.9rem 2.5rem #14283960;
+}
+.voice-grid::before, .voice-grid::after { content: ""; position: absolute; inset: -5%; border-radius: 50%; border: 1px solid #a6855875; pointer-events: none; }
+.voice-grid::after { inset: -10%; border-color: #a6855839; }
+.voice-mic { width: 18%; stroke: #f8e3bb; stroke-width: 1.6; stroke-linecap: round; }
+.voice-bars { width: 58%; height: 21%; }
+.role-card { border-radius: 1.35rem; background: #ffffffc7; box-shadow: 0 .5rem 1.25rem #19374e0b; }
+.role-student { background: #f2e4c8; }
+.exam-steps li { border: 1px solid #ded8cd; border-block-start: 2px solid #bd9d6f; border-radius: .95rem; padding: 1.15rem; background: #ffffffaa; }
+@media (max-width: 47rem) {
+  .landing-hero { grid-template-columns: 1fr; text-align: center; }
+  .landing-copy { padding: 1.75rem .35rem 1.35rem; }
+  .landing-copy h1, .landing-intro { margin-inline: auto; }
+  .voice-visual { padding: .5rem .5rem 1.25rem; }
+  .voice-grid { inline-size: min(58vw, 12rem); min-height: 0; }
+}
+@media (max-width: 32rem) {
+  .site-header { gap: .3rem; flex-wrap: wrap; }
+  .site-header .how-link { padding-inline: .3rem; font-size: .78rem; }
+}

@@ -110,8 +110,16 @@
 
 .workspace-panel, #admin { padding: clamp(1rem, 2.1vw, 1.65rem); border: 1px solid var(--workspace-line); border-radius: 1rem; background: #fff; }
 .workspace-panel + .workspace-panel:not([hidden]) { margin-block-start: 1rem; }
+.workspace-panel, .workspace-sidebar, #admin, .sign-in-panel { border-radius: 1.2rem; box-shadow: 0 .55rem 1.4rem #142c420a; }
+.sign-in-panel form { border: 1px solid var(--workspace-line); border-radius: 1rem; padding: clamp(.85rem, 2vw, 1.2rem); background: #fff; }
+.workspace-metrics .metric { box-shadow: 0 .4rem 1rem #142c420b; }
+.grade-roster summary { font-weight: 720; }
+#qr-print:not([hidden]) { display: flex; flex-wrap: wrap; gap: .85rem; }
+#qr-print article { flex: 1 1 16rem; padding: 1rem; border: 1px solid var(--workspace-line); border-radius: 1rem; }
 #marking { border-block-start: .25rem solid #a68558; }
 #recording-player { width: min(100%, 34rem); }
+#mark-label input { max-width: 10rem; font-size: 1.55rem; font-variant-numeric: tabular-nums; }
+#mark-slider { padding: 0; border: 0; background: transparent; accent-color: #234d6a; }
 #mark-status:not(:empty) { border-inline-start: 3px solid #a68558; padding-inline-start: .7rem; line-height: 1.5; }
 #exam-overview { margin-block-end: 1rem; }
 #upcoming-exams { list-style: none; padding: 0; margin-bottom: 0; }
@@ -137,6 +145,11 @@
 #students.student-list li button { margin: 0; min-height: 2.75rem; padding: .4rem .7rem; }
 .student-identity { min-width: 0; display: grid; gap: .22rem; overflow-wrap: anywhere; }
 .student-identity strong { font-weight: 720; }
+.roster-identity { display: flex; align-items: center; gap: .65rem; min-width: 0; }
+.roster-avatar { display: grid; place-items: center; flex: none; inline-size: 2.35rem; aspect-ratio: 1; background: #e9eff4; color: #244f70; border-radius: 50%; font-weight: 750; font-size: .82rem; }
+.status-filters { display: flex; flex-wrap: wrap; gap: .4rem; margin-block-start: .75rem; }
+.status-filters button { padding: .35rem .8rem; border-radius: 99px; font-size: .84rem; min-block-size: 2.75rem; }
+.status-filters button[aria-pressed="true"] { background: #234d6a; color: white; }
 .student-identity small { color: var(--workspace-muted); line-height: 1.4; }
 .student-status { padding: .35rem .55rem; border-radius: .55rem; font-size: .79rem; font-weight: 680; color: #324f44; background: #eef4ef; text-align: center; }
 .student-status[data-status="Missing"] { background: #faefd2; color: #675019; }
@@ -171,10 +184,12 @@
 
 @media (max-width: 56rem) {
   .workspace-grid { grid-template-columns: minmax(0, 1fr); }
-  .workspace-sidebar { position: static; padding: .7rem; }
+  .workspace-active .staff-shell { padding-block-end: calc(6rem + env(safe-area-inset-bottom, 0px)); }
+  .workspace-sidebar { position: fixed; inset: auto .6rem calc(.6rem + env(safe-area-inset-bottom, 0px)); z-index: 5; padding: .35rem; background: #ffffffef; backdrop-filter: blur(14px); }
+  .workspace-sidebar > p { display: none; }
   .workspace-sidebar > p { margin-inline-start: .35rem; }
-  .workspace-sidebar nav { display: flex; flex-wrap: wrap; }
-  .workspace-sidebar button { font-size: .86rem; }
+  .workspace-sidebar nav { display: flex; overflow-x: auto; }
+  .workspace-sidebar button { font-size: .86rem; flex: 0 0 auto; white-space: nowrap; }
 }
 @media (max-width: 36rem) {
   .workspace-account #account-name { display: none; }

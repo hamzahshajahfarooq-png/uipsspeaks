@@ -12,6 +12,7 @@ try {
     assert.deepEqual(await links.locator("strong").allTextContents(), ["Student Access", "Teacher Access", "Admin Access"]);
     assert(await page.locator(".school-logo").first().evaluate((logo) => logo.complete && logo.naturalWidth > 0));
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.equal(await page.getByRole("button", { name: "العربية" }).count(), 0);
     const waveform = await page.locator(".voice-bars i").first().evaluate((node) => getComputedStyle(node).animationName);
     assert.equal(waveform, motion === "reduce" ? "none" : "speak");
     await page.getByRole("link", { name: "How it works" }).click();

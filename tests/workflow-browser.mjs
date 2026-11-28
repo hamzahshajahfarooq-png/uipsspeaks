@@ -62,6 +62,7 @@ try {
   const start = async () => {
     await page.getByRole("textbox", { name: "Student access code" }).fill("ABCDEFGHIJK2");
     await page.getByRole("button", { name: "Check Access Code" }).click();
+    await page.getByRole("button", { name: "Yes, that’s me" }).click();
     await page.getByRole("button", { name: "Check Microphone" }).click();
     await page.getByRole("button", { name: "Record", exact: true }).click();
     await page.getByRole("button", { name: "Retry Submission" }).waitFor({ timeout: 15000 });

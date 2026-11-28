@@ -12,6 +12,8 @@ const timer = document.querySelector("#timer");
 const micStatus = document.querySelector("#mic-status");
 const progress = document.querySelector("#upload-progress");
 const recordingControls = document.querySelector("#recording-controls");
+const confirmation = document.querySelector("#confirm-student");
+const waveform = document.querySelector("#recording-wave");
 const localTime = new Intl.DateTimeFormat("en-AE", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai",
 });
@@ -76,6 +78,21 @@ async function loadExam() {
   }
 }
 
+document.querySelector("#confirm-details").addEventListener("click", () => {
+  confirmation.hidden = true;
+  recordingControls.hidden = false;
+  mic.focus();
+});
+
+document.querySelector("#change-code").addEventListener("click", () => {
+  code = undefined;
+  session = undefined;
+  details.hidden = true;
+  form.hidden = false;
+  status.textContent = "";
+  form.elements.code.focus();
+});
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   details.hidden = true;
@@ -92,6 +109,7 @@ form.addEventListener("submit", async (event) => {
     document.querySelector("#student-section").textContent = `${result.grade} · ${result.section}`;
     document.querySelector("#student-exam").textContent = `${result.title} · ${result.subject}`;
     details.hidden = false;
+    confirmation.querySelector("h2").focus();
     status.textContent = session
       ? "You can restart your recording before the deadline. Audio from the previous page is unavailable."
       : "Access code confirmed.";
@@ -146,8 +164,12 @@ record.addEventListener("click", async () => {
       }
       chunks.push(data);
       frames += data.length;
+      const last = data.length - 1;
+      waveform.setAttribute("points", Array.from({ length: 25 }, (_, index) =>
+        `${index * 10},${21 - data[Math.round(index * last / 24)] * 20 / 32768}`).join(" "));
       const duration = Math.floor(frames / 8000);
       timer.textContent = `${Math.floor(duration / 60)}:${String(duration % 60).padStart(2, "0")}`;
+      document.querySelector("#recording-dial").setAttribute("stroke-dashoffset", String(Math.max(0, 100 * (1 - frames / maximum))));
       if (frames >= limits.minSeconds * 8000 && submit.disabled && !recording) {
         submit.disabled = false;
         micStatus.textContent = "Minimum recording time reached. You can continue or submit now.";
@@ -228,7 +250,10 @@ async function sendRecording() {
     try { sessionStorage.removeItem(sessionKey); } catch { /* The submission receipt is saved remotely. */ }
     recordingControls.dataset.state = "submitted";
     progress.value = 100;
-    micStatus.textContent = `Submitted for ${result.name}, ${result.section}, on ${localTime.format(new Date(result.submittedAt))} Dubai time.`;
+    document.querySelector("#receipt-details").textContent = `${result.name} · ${result.section} · ${localTime.format(new Date(result.submittedAt))} Dubai time`;
+    recordingControls.hidden = true;
+    document.querySelector("#submission-receipt").hidden = false;
+    document.querySelector("#submission-receipt h2").focus();
     status.textContent = `${result.title} recording submitted.`;
   } catch (error) {
     recordingControls.dataset.state = "retry";

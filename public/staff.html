@@ -50,6 +50,7 @@
             <div><h2>Exam roster</h2><p id="totals" role="status"></p></div>
           </div>
           <div id="filters" class="filters"></div>
+          <div id="status-filters" class="status-filters" role="group" aria-label="Quick submission filters"></div>
           <ul id="students" class="student-list"></ul>
         </section>
         <section id="marking" class="workspace-panel" hidden>
@@ -60,6 +61,7 @@
         <p id="deleted-audio" hidden>This recording was deleted under the school’s retention policy.</p>
         <form id="mark-form" method="post">
           <label id="mark-label">Mark <input name="mark" type="number" min="0" step=".01" required></label>
+          <label id="mark-slider-label">Adjust mark <input id="mark-slider" type="range" min="0" step=".01"></label>
           <fieldset id="rubric" hidden><legend>Rubric scores</legend><div id="rubric-scores"></div></fieldset>
           <label>Feedback <textarea name="feedback" maxlength="5000" rows="3"></textarea></label>
           <div class="actions">

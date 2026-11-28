@@ -8,7 +8,7 @@
   <script src="/exam.js" defer></script>
 </head>
 <body>
-  <main class="portal staff">
+  <main class="portal staff exam-portal">
     <a class="back branded-back" href="/"><img class="school-logo" src="/uips-logo.png" alt="" width="90" height="46"> UIPS Speaks</a>
     <h1 id="exam-title" dir="auto">Start Speaking Exam</h1>
     <p id="exam-subject"></p>
@@ -18,18 +18,28 @@
         <input name="code" type="text" autocapitalize="characters" spellcheck="false"
           autocomplete="off" maxlength="20" required>
       </label>
+      <p class="access-help">Enter the 12-character code your teacher gave you.</p>
       <button class="primary">Check Access Code</button>
     </form>
     <p id="exam-status" role="status"></p>
     <section id="student-details" hidden>
-      <h2>Your exam details</h2>
-      <p id="student-name" dir="auto"></p>
-      <p id="student-section" dir="auto"></p>
-      <p id="student-exam" dir="auto"></p>
-      <section id="recording-controls">
+      <div id="confirm-student">
+        <h2 tabindex="-1">Is this you?</h2>
+        <dl class="student-confirmation">
+          <div><dt>Student</dt><dd id="student-name" dir="auto"></dd></div>
+          <div><dt>Class</dt><dd id="student-section" dir="auto"></dd></div>
+          <div><dt>Exam</dt><dd id="student-exam" dir="auto"></dd></div>
+        </dl>
+        <div class="actions"><button class="primary" id="confirm-details" type="button">Yes, that’s me</button><button class="secondary" id="change-code" type="button">Use another code</button></div>
+      </div>
+      <section id="recording-controls" hidden>
         <p id="speaking-prompt" dir="auto"></p>
         <p id="deadline"></p>
-        <p class="timer" id="timer">0:00</p>
+        <div class="timer-dial">
+          <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="dial-track" cx="60" cy="60" r="54"/><circle id="recording-dial" class="dial-value" cx="60" cy="60" r="54" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg>
+          <p class="timer" id="timer">0:00</p>
+        </div>
+        <svg class="recording-wave" viewBox="0 0 240 42" preserveAspectRatio="none" aria-hidden="true"><polyline id="recording-wave" points="0,21 240,21"/></svg>
         <p id="mic-status" role="status">Check your microphone before recording.</p>
         <div class="actions recording-actions">
           <button class="secondary" type="button" id="mic-check">Check Microphone</button>
@@ -38,6 +48,11 @@
         </div>
         <progress id="upload-progress" max="100" hidden aria-label="Upload progress"></progress>
         <button class="secondary" id="retry" hidden type="button">Retry Submission</button>
+      </section>
+      <section id="submission-receipt" class="receipt-panel" hidden>
+        <h2 tabindex="-1">Submitted</h2>
+        <p id="receipt-details" dir="auto"></p>
+        <a class="secondary" href="/">Back to home</a>
       </section>
     </section>
   </main>

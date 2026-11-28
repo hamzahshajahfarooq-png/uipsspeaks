@@ -1,4 +1,4 @@
-import { readXlsx, qrImage } from "/vendor/admin-tools.js";
+import { readXlsx, qrImage, writeResultsXlsx } from "/vendor/admin-tools.js";
 
 export const adminViews = {
   years: ["Academic Years", "Set up the years used to organize exams and enrollments."],
@@ -48,7 +48,11 @@ function saveCsv(name, rows, headers = Object.keys(rows[0] ?? {})) {
     return '"' + safe.replaceAll('"', '""') + '"';
   };
   const lines = [headers.map(quote).join(","), ...rows.map((row) => headers.map((key) => quote(row[key])).join(","))];
-  const url = URL.createObjectURL(new Blob(["\uFEFF", lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+  saveDownload(name, new Blob(["\uFEFF", lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+}
+
+function saveDownload(name, blob) {
+  const url = URL.createObjectURL(blob);
   const download = document.createElement("a");
   download.href = url;
   download.download = name;
@@ -93,7 +97,7 @@ export async function mountAdmin(container, action, refreshRoster) {
         <label>Teacher<select name="teacherId" required></select></label>
         <label>Academic year<select name="yearId" required></select></label>
         <label>Section<select name="sectionId" required></select></label>
-        <label>Subject<select name="subject"><option>English</option><option>Arabic</option></select></label>
+        <label>Subject<select name="subject"><option>English</option></select></label>
         <button class="primary">Add Assignment</button>
       </form>
     </section>
@@ -117,7 +121,7 @@ export async function mountAdmin(container, action, refreshRoster) {
       </form>
       <form id="new-exam">
         <label>Exam title<input name="title" required maxlength="120"></label>
-        <label>Subject<select name="subject"><option>English</option><option>Arabic</option></select></label>
+        <label>Subject<select name="subject"><option>English</option></select></label>
         <label>Academic year<select name="yearId" required></select></label>
         <fieldset><legend>Participating sections</legend><div id="exam-sections"></div></fieldset>
         <label>Opens (Dubai time)<input name="opensAt" type="datetime-local" required></label>
@@ -251,13 +255,19 @@ export async function mountAdmin(container, action, refreshRoster) {
     } catch (error) { report(error.message); }
   }
 
-  async function exportResults(exam) {
+  async function exportResults(exam, format) {
     const rows = await op("export", { id: exam.id });
-    if (rows) saveCsv("uips-exam-results.csv", rows.map((row) =>
-      ({ ...row, "Submission time": stamp(row["Submission time"]) })), [
+    if (!rows) return;
+    const results = rows.map((row) => ({ ...row, "Submission time": stamp(row["Submission time"]) }));
+    const headers = [
       "Student ID", "Name", "Grade", "Section", "Exam", "Subject", "Submission status", "Submission time",
       "Duration (seconds)", "Mark", "Maximum mark", "Marking teacher",
-    ]);
+    ];
+    if (format === "xlsx") {
+      saveDownload("uips-exam-results.xlsx", new Blob([writeResultsXlsx(headers, results)], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      }));
+    } else saveCsv("uips-exam-results.csv", results, headers);
   }
 
   async function render() {
@@ -367,7 +377,8 @@ export async function mountAdmin(container, action, refreshRoster) {
     for (const [id, include] of [["archive", closed], ["current-results", (e) => !closed(e)]]) {
       list(id, catalog.exams.filter((e) => e.state !== "draft" && include(e)), (item, exam) => {
         item.textContent = `${exam.title} · ${exam.subject}`;
-        item.append(actionButton("Export Results", () => exportResults(exam)));
+        item.append(actionButton("Export CSV", () => exportResults(exam, "csv")),
+          actionButton("Export XLSX", () => exportResults(exam, "xlsx")));
       });
     }
   }

@@ -3,6 +3,7 @@ import { chromium } from "playwright-core";
 
 const origin = process.env.UIPS_TEST_ORIGIN ?? "http://127.0.0.1:8787";
 const seconds = Number(process.env.UIPS_RECORDING_SAMPLE_SECONDS ?? 121);
+const minimum = Number(process.env.UIPS_RECORDING_MIN_SECONDS ?? 120);
 const browser = await chromium.launch({
   channel: "msedge",
   args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
@@ -18,7 +19,7 @@ try {
     info: { title: "Fictional Speaking Exam", subject: "Arabic", instructions: "اقرأ النص بصوت واضح", state: "open" },
     code: { name: "Fictional Student", grade: "Grade 1", section: "Section A", title: "Fictional Speaking Exam", subject: "Arabic" },
     start: {
-      maxBytes: 6_000_000, minSeconds: 120, maxSeconds: seconds, prompt: "تحدث عن مدرستك",
+      maxBytes: 6_000_000, minSeconds: minimum, maxSeconds: seconds, prompt: "تحدث عن مدرستك",
       deadline: new Date(Date.now() + 600_000).toISOString(),
     },
     upload: { uploadUrl: origin + "/fictional-upload" },
@@ -53,12 +54,14 @@ try {
   await page.getByRole("textbox", { name: "Student access code" }).fill("ABCDEFGHIJK2");
   await page.getByRole("button", { name: "Check Access Code" }).click();
   await page.getByText("Fictional Student", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Yes, that’s me" }).click();
   await page.getByRole("button", { name: "Check Microphone" }).click();
   await page.getByRole("button", { name: "Record", exact: true }).click({ timeout: 15000 });
   assert.equal(await page.getByRole("button", { name: "Stop & Submit" }).isDisabled(), true);
   await page.getByRole("button", { name: "Retry Submission" }).waitFor({ timeout: (seconds + 30) * 1000 });
   await page.getByRole("button", { name: "Retry Submission" }).click();
   await page.getByText("Fictional Speaking Exam recording submitted.").waitFor();
+  await page.getByRole("heading", { name: "Submitted", exact: true }).waitFor();
   assert.equal(requests, 2);
   assert.equal(object.toString("ascii", 0, 4), "RIFF");
   assert.equal(object.readUInt32LE(24), 8000);
