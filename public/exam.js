@@ -20,10 +20,28 @@ let stream;
 let context;
 let capture;
 let session;
+let sessionKey;
 let limits;
 let frames = 0;
 let chunks = [];
 let recording;
+
+function warnBeforeLeaving(event) {
+  event.preventDefault();
+  event.returnValue = "";
+}
+
+async function identifySession(accessCode) {
+  const normalized = accessCode.toUpperCase().replace(/[\s-]/g, "");
+  const material = new TextEncoder().encode(JSON.stringify([exam, section, normalized]));
+  const digest = await crypto.subtle.digest("SHA-256", material);
+  sessionKey = "uips-recording-" + Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  try {
+    session = sessionStorage.getItem(sessionKey) || undefined;
+  } catch {
+    session = undefined;
+  }
+}
 
 async function read(response) {
   const data = await response.json();
@@ -67,13 +85,16 @@ form.addEventListener("submit", async (event) => {
   try {
     code = form.elements.code.value;
     const result = await post("code", { code, exam, section });
+    await identifySession(code);
     form.reset();
     form.hidden = true;
     document.querySelector("#student-name").textContent = result.name;
     document.querySelector("#student-section").textContent = `${result.grade} · ${result.section}`;
     document.querySelector("#student-exam").textContent = `${result.title} · ${result.subject}`;
     details.hidden = false;
-    status.textContent = "Access code confirmed.";
+    status.textContent = session
+      ? "You can restart your recording before the deadline. Audio from the previous page is unavailable."
+      : "Access code confirmed.";
   } catch (error) {
     status.textContent = error.message;
   } finally {
@@ -110,6 +131,7 @@ record.addEventListener("click", async () => {
   try {
     await context.resume();
     session ||= Array.from(crypto.getRandomValues(new Uint8Array(32)), (v) => v.toString(16).padStart(2, "0")).join("");
+    try { sessionStorage.setItem(sessionKey, session); } catch { /* Keep the active session in memory. */ }
     limits = await post("start", { code, exam, section, session });
     code = undefined;
     const maximum = Math.min(limits.maxSeconds * 8000, Math.floor((limits.maxBytes - 44) / 2));
@@ -132,6 +154,7 @@ record.addEventListener("click", async () => {
       }
     };
     context.createMediaStreamSource(stream).connect(capture).connect(context.destination);
+    window.addEventListener("beforeunload", warnBeforeLeaving);
     recordingControls.dataset.state = "recording";
     micStatus.textContent = "Recording…";
   } catch (error) {
@@ -201,6 +224,8 @@ async function sendRecording() {
       result = await post("finish", { session });
     }
     recording = undefined;
+    window.removeEventListener("beforeunload", warnBeforeLeaving);
+    try { sessionStorage.removeItem(sessionKey); } catch { /* The submission receipt is saved remotely. */ }
     recordingControls.dataset.state = "submitted";
     progress.value = 100;
     micStatus.textContent = `Submitted for ${result.name}, ${result.section}, on ${localTime.format(new Date(result.submittedAt))} Dubai time.`;

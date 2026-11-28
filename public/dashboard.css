@@ -110,6 +110,9 @@
 
 .workspace-panel, #admin { padding: clamp(1rem, 2.1vw, 1.65rem); border: 1px solid var(--workspace-line); border-radius: 1rem; background: #fff; }
 .workspace-panel + .workspace-panel:not([hidden]) { margin-block-start: 1rem; }
+#marking { border-block-start: .25rem solid #a68558; }
+#recording-player { width: min(100%, 34rem); }
+#mark-status:not(:empty) { border-inline-start: 3px solid #a68558; padding-inline-start: .7rem; line-height: 1.5; }
 #exam-overview { margin-block-end: 1rem; }
 #upcoming-exams { list-style: none; padding: 0; margin-bottom: 0; }
 #upcoming-exams li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; padding-block: .35rem; }

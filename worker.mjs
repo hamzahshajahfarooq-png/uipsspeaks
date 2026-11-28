@@ -66,7 +66,7 @@ async function staffApi(request, env, pathname) {
       const redirect = new URL("/setup", new URL(request.url).origin);
       await supabase(env, `/auth/v1/recover?redirect_to=${encodeURIComponent(redirect.href)}`, { body: { email } });
     }
-    return json({ message: "If this email has school access, check its inbox for a password reset link." });
+    return json({ message: "If recovery email is available for this account, a link will arrive. Contact a school administrator for a private reset link if it does not arrive." });
   }
 
   if (pathname === "/api/staff/password" && request.method === "POST") {
@@ -211,6 +211,10 @@ async function staffApi(request, env, pathname) {
       else if (input.operation === "configure_rubric") result = await call("configure_rubric", {
         p_exam: input.data?.id, p_rubric: input.data?.rubric,
       });
+      else if (input.operation === "remove_assignment") result = await call("remove_teacher_assignment", {
+        p_teacher: input.data?.teacherId, p_year: input.data?.yearId,
+        p_section: input.data?.sectionId, p_subject: input.data?.subject,
+      });
       else if (["get_retention", "configure_retention"].includes(input.operation)) {
         result = await call("retention", {
           p_action: input.operation === "get_retention" ? "get" : "configure", p_data: input.data ?? {},
@@ -225,6 +229,7 @@ async function staffApi(request, env, pathname) {
       invalid: "The school records did not accept those values. Check the form and try again.",
       account: "This email may already have a Supabase account. Ask the portal administrator to verify the account before linking it.",
       retention: "This recording is not eligible for deletion under the school’s retention policy.",
+      retake_closed: "A retake can only be opened while the exam is open.",
     };
     return result.error ? json({ error: errors[result.error] ?? "This action could not be completed." },
       result.error === "session" ? 401 : 400) : json(result);

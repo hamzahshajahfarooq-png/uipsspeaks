@@ -216,6 +216,12 @@
   .role-card { min-height: 4.9rem; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
   .role-arrow { grid-column: auto; }
 }
+@media (max-width: 23rem) {
+  .site-header { gap: .35rem; }
+  .brand { gap: .4rem; }
+  .brand .school-logo { inline-size: 68px; }
+  .how-link { padding-inline: .3rem; }
+}
 @media (prefers-reduced-motion: reduce) {
   .landing-copy, .voice-bars i, .role-card { animation: none; }
   .role-card { transition: none; }

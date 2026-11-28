@@ -64,7 +64,7 @@ button:disabled { cursor: wait; opacity: .72; }
 .staff h1 { font-size: clamp(2rem, 6vw, 3.3rem); }
 .staff:has(#roster:not([hidden])) { inline-size: min(100%, 72rem); }
 .back { padding-inline: 0; color: #234d6a; }
-.school-logo { display: block; block-size: auto; object-fit: contain; background: #fff; border-radius: .35rem; }
+.school-logo { display: block; block-size: auto; object-fit: contain; }
 .branded-back { display: inline-flex; align-items: center; gap: .6rem; margin-block-end: .45rem; }
 form { margin-block-start: 1.5rem; }
 form label { display: block; margin-block-end: 1rem; font-weight: 600; }
@@ -98,6 +98,9 @@ fieldset { border: 1px solid #d1dfe9; border-radius: .65rem; margin: 0 0 1rem; }
 #qr-print img { max-inline-size: 100%; }
 #exam-instructions, #speaking-prompt { white-space: pre-wrap; }
 .timer { font-size: clamp(3rem, 14vw, 5rem); line-height: 1; margin-block: 1rem; font-variant-numeric: tabular-nums; }
+#student-details { margin-block-start: 1.35rem; padding-block-start: .85rem; border-block-start: 1px solid #d1dfe9; }
+#recording-controls { background: #f1f5f8; border-radius: .85rem; padding: clamp(.9rem, 3vw, 1.35rem); }
+#recording-controls .recording-actions { margin-block: .9rem 0; }
 .recording-actions { margin-block: 1rem; }
 #mic-status { display: flex; align-items: baseline; gap: .55rem; }
 #recording-controls[data-state="recording"] #mic-status::before {

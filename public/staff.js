@@ -26,6 +26,7 @@ const filterFields = {
 };
 let rows = [];
 let detail;
+let markRequest = 0;
 let staff;
 let adminView;
 let selectedView = "overview";
@@ -147,6 +148,8 @@ function navigate(view, views, { focus = true } = {}) {
   overview.hidden = view !== "overview";
   document.querySelector("#exam-overview").hidden = view !== "overview" || staff.role !== "administrator";
   marking.hidden = true;
+  markRequest += 1;
+  detail = undefined;
   player.removeAttribute("src");
   player.load();
   admin.hidden = !adminSection;
@@ -188,10 +191,24 @@ async function showWorkspace(profile) {
 }
 
 async function openMark(id) {
+  const request = ++markRequest;
+  detail = undefined;
   marking.hidden = false;
+  markTitle.textContent = "Recording";
+  document.querySelector("#mark-meta").textContent = "";
+  document.querySelector("#previous").replaceChildren();
+  document.querySelector("#deleted-audio").hidden = true;
+  document.querySelector("#refresh-audio").hidden = true;
+  markForm.hidden = true;
+  player.hidden = true;
+  player.removeAttribute("src");
+  player.load();
   markStatus.textContent = "Loading recording…";
   try {
-    detail = await action({ action: "attempt", id });
+    const loaded = await action({ action: "attempt", id });
+    if (request !== markRequest) return;
+    detail = loaded;
+    markForm.hidden = false;
     markTitle.textContent = detail.student;
     markTitle.focus();
     document.querySelector("#mark-meta").textContent =
@@ -224,7 +241,8 @@ async function openMark(id) {
       label.append(input);
       return label;
     }));
-    retake.hidden = !detail.canRetake || !detail.official;
+    const displayRow = rows.find((row) => row.official_attempt_id === detail.id);
+    retake.hidden = !detail.canRetake || !detail.official || displayRow?.window_status !== "Open";
     for (const control of markForm.querySelectorAll("input,textarea,button[type=submit],button[name=submit]")) {
       control.disabled = Boolean(detail.finalizedAt && staff.role !== "administrator");
     }
@@ -236,27 +254,32 @@ async function openMark(id) {
     markStatus.textContent = detail.finalizedAt
       ? `Finalized by ${detail.teacher} on ${schoolTime.format(new Date(detail.finalizedAt))}.` : "";
   } catch (error) {
-    markStatus.textContent = error.message;
+    if (request === markRequest) markStatus.textContent = error.message;
   }
 }
 
 markForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (!detail || markForm.hidden) return;
+  const currentId = detail.id;
+  const request = markRequest;
   const trigger = event.submitter;
   trigger.disabled = true;
   try {
     const final = trigger.value === "final";
     const scores = Array.from(markForm.querySelectorAll('[name="rubricScore"]'), (field) => field.valueAsNumber);
     const mark = scores.length ? null : markForm.elements.mark.valueAsNumber;
-    await action({ action: "mark", id: detail.id, mark, scores,
+    await action({ action: "mark", id: currentId, mark, scores,
       feedback: markForm.elements.feedback.value, final });
     await refreshRoster();
-    await openMark(detail.id);
-    if (!final) markStatus.textContent = "Draft mark saved.";
+    if (request === markRequest) {
+      await openMark(currentId);
+      if (!final && detail?.id === currentId) markStatus.textContent = "Draft mark saved.";
+    }
   } catch (error) {
-    markStatus.textContent = error.message;
+    if (request === markRequest) markStatus.textContent = error.message;
   } finally {
-    if (!detail?.finalizedAt || staff.role === "administrator") trigger.disabled = false;
+    if (request === markRequest && (!detail?.finalizedAt || staff.role === "administrator")) trigger.disabled = false;
   }
 });
 
@@ -271,7 +294,14 @@ retake.addEventListener("click", async () => {
   }
 });
 
-document.querySelector("#refresh-audio").addEventListener("click", () => detail && openMark(detail.id));
+document.querySelector("#refresh-audio").addEventListener("click", () => {
+  if (!detail?.audio) return;
+  markStatus.textContent = "";
+  player.load();
+});
+player.addEventListener("error", () => {
+  if (detail && !player.hidden) markStatus.textContent = "Audio could not load. Select Refresh Audio before marking.";
+});
 deleteAudio.addEventListener("click", async () => {
   if (!detail?.retention?.eligible ||
       !confirm("Permanently delete this recording under the approved retention policy? Marks and submission history will be kept.")) return;
@@ -287,8 +317,9 @@ deleteAudio.addEventListener("click", async () => {
   }
 });
 document.querySelector("#next").addEventListener("click", () => {
-  const unmarked = filteredRows().find((row) => row.official_attempt_id && row.official_attempt_id !== detail?.id
-    && row.submission_status !== "Marked");
+  const visible = filteredRows();
+  const position = visible.findIndex((row) => row.official_attempt_id === detail?.id);
+  const unmarked = visible.slice(position + 1).find((row) => row.official_attempt_id && row.submission_status !== "Marked");
   if (unmarked) void openMark(unmarked.official_attempt_id);
   else markStatus.textContent = "No other unmarked recordings match your filters.";
 });

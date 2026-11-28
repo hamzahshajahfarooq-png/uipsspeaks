@@ -101,7 +101,16 @@ begin
     if official_count <> 1 or not exists (
         select from uips.marks where attempt_id=first_attempt and mark=17 and finalized_at is not null
     ) then raise exception 'Retake overwrote an existing mark'; end if;
+    if public.uips_open_retake((select id from uips.attempts where roster_id=student_a and official))->>'opened'
+       is distinct from 'true'
+    then raise exception 'Open exam could not accept another retake'; end if;
     perform public.uips_admin('close_exam',jsonb_build_object('id',e));
+    if public.uips_open_retake((select id from uips.attempts where roster_id=student_a and official))->>'error'
+       is distinct from 'retake_closed'
+    then raise exception 'Closed exam accepted a new retake'; end if;
+    if exists (select from jsonb_array_elements(public.uips_staff_roster()) item
+             where item->>'roster_id'=student_a::text and item->>'retake_open'='true')
+    then raise exception 'Closed exam still displays the pending retake as open'; end if;
     if public.uips_start_attempt(code_b,e,b,session_a)->>'error' is distinct from 'closed'
        or public.uips_attempt_detail(first_attempt) is null
        or jsonb_array_length(public.uips_admin('export',jsonb_build_object('id',e))) <> 2
@@ -117,5 +126,15 @@ begin
     if public.uips_audio_state(first_attempt)->>'deletedAt' is null
        or not exists (select from uips.marks where attempt_id=first_attempt and mark=17)
     then raise exception 'Audited retention deletion did not preserve the mark'; end if;
+
+    perform set_config('request.jwt.claim.sub',teacher_b::text,true);
+    if public.uips_remove_teacher_assignment('FICTION-A',y,a,'English')->>'error' is distinct from 'forbidden'
+    then raise exception 'Teacher could remove an assignment'; end if;
+    perform set_config('request.jwt.claim.sub',administrator::text,true);
+    if public.uips_remove_teacher_assignment('FICTION-A',y,a,'English')->>'ok' is distinct from 'true'
+    then raise exception 'Administrator could not remove an assignment'; end if;
+    perform set_config('request.jwt.claim.sub',teacher_a::text,true);
+    if exists (select from public.uips_staff_exam_roster()) or public.uips_attempt_detail(first_attempt) is not null
+    then raise exception 'Removed assignment still grants archived access'; end if;
 end
 $test$;

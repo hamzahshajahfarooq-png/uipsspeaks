@@ -238,9 +238,7 @@ export async function mountAdmin(container, action, refreshRoster) {
     list("year-list", catalog.years, (item, year) => { item.textContent = year.label; });
     list("section-list", sections, (item, entry) => { item.textContent = entry[1]; });
     list("teacher-list", catalog.teachers, (item, teacher) => {
-      const assignments = catalog.assignments.filter((a) => a.teacher_id === teacher.id)
-        .map((a) => `${sections.find(([id]) => id === a.section_id)?.[1]} · ${a.subject}`);
-      item.textContent = [teacher.name, teacher.email, ...assignments].join(" · ");
+      item.textContent = [teacher.name, teacher.email].join(" · ");
       if (!teacher.linked) item.append(actionButton("Send Invitation", async () => {
         if (!confirm(`Send a school account invitation to ${teacher.email}?`)) return;
         if (await op("invite_teacher", { id: teacher.id }, "Invitation sent.")) await render();
@@ -256,6 +254,25 @@ export async function mountAdmin(container, action, refreshRoster) {
         get("teacher-link").select();
         await render();
       }));
+      const assignments = catalog.assignments.filter((assignment) => assignment.teacher_id === teacher.id);
+      if (assignments.length) {
+        const assignmentList = document.createElement("ul");
+        for (const assignment of assignments) {
+          const entry = document.createElement("li");
+          const section = sections.find(([id]) => id === assignment.section_id)?.[1];
+          const year = years.find(([id]) => id === assignment.academic_year_id)?.[1];
+          entry.textContent = [year, section, assignment.subject].filter(Boolean).join(" · ");
+          entry.append(actionButton("Remove Assignment", async () => {
+            if (!confirm(`Remove this assignment for ${teacher.name}? This also removes access to its archived recordings.`)) return;
+            if (await op("remove_assignment", {
+              teacherId: teacher.id, yearId: assignment.academic_year_id,
+              sectionId: assignment.section_id, subject: assignment.subject,
+            }, "Teacher assignment removed.")) await render();
+          }));
+          assignmentList.append(entry);
+        }
+        item.append(assignmentList);
+      }
     });
     studentList();
     get("exam-sections").replaceChildren(...sections.map(([id, label]) => {
