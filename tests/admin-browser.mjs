@@ -9,7 +9,7 @@ const section = "8747612b-ec8b-415d-af1a-d4265d57a787";
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
   const catalog = {
-    years: [{ id: "year-fixture", label: "Fictional year" }],
+    years: [{ id: "year-fixture", label: "Fictional year" }, { id: "future-year", label: "2027-2028" }],
     sections: [
       { id: section, grade: "Grade 1", section: "Section A" },
       { id: "another-section", grade: "Grade 2", section: "Section A" },
@@ -17,7 +17,7 @@ try {
     teachers: [
       { id: "T02", name: "Mrs. Fictional", email: null },
       { id: "T03", name: "Ms. Sara Example", email: "sara@example.invalid" },
-    ], assignments: [],
+    ], assignments: [{ teacher_id: "T03", academic_year_id: "year-fixture", section_id: section, subject: "English" }],
     students: [
       { year: "year-fixture", section, number: "001", name: "محمد علي" },
       { year: "year-fixture", section: "another-section", number: "002", name: "Fictional Second" },
@@ -26,14 +26,15 @@ try {
       id: exam, title: "Fictional QR exam", subject: "English", state: "scheduled",
       opens_at: new Date(Date.now() - 60000).toISOString(),
       closes_at: new Date(Date.now() + 60000).toISOString(), sections: [section], grades: ["Grade 1"],
+      assigned_teacher_ids: ["T03"], academic_year_id: "year-fixture",
     }, {
       id: "future", title: "Fictional Arabic exam", subject: "Arabic", state: "scheduled", term: 1,
       opens_at: new Date(Date.now() + 60000).toISOString(),
       closes_at: new Date(Date.now() + 120000).toISOString(), sections: [section],
-      grades: ["Grade 1"],
+      grades: ["Grade 1"], academic_year_id: "year-fixture",
     }, {
       id: "draft", title: "Fictional draft exam", subject: "English", state: "draft", term: 2,
-      opens_at: null, closes_at: null, sections: ["another-section"], grades: ["Grade 2"],
+      opens_at: null, closes_at: null, sections: ["another-section"], grades: ["Grade 2"], academic_year_id: "year-fixture",
     }],
   };
   let cardRequest;
@@ -43,9 +44,15 @@ try {
     const operation = route.request().postDataJSON();
     let payload = { ok: true };
     if (endpoint === "login") payload = { full_name: "Fictional Staff", role: "administrator" };
-    if (endpoint === "roster") payload = [];
+    if (endpoint === "roster") payload = [
+      { exam_id: exam, exam_title: "Fictional QR exam", year_label: "Fictional year", grade_label: "Grade 1",
+        section_label: "Section A", subject: "English", student_name: "Student A", submission_status: "Draft Mark" },
+      { exam_id: exam, exam_title: "Fictional QR exam", year_label: "Fictional year", grade_label: "Grade 1",
+        section_label: "Section A", subject: "English", student_name: "Student B", submission_status: "Missing" },
+    ];
     if (endpoint === "catalog") payload = { ...catalog, exams: catalog.exams.map(entry => ({ ...entry, year_label: catalog.years[0].label })) };
     if (operation?.operation === "catalog") payload = catalog;
+    if (operation?.operation === "delete_draft") catalog.exams = catalog.exams.filter(exam => exam.id !== operation.data.id);
     if (operation?.operation === "teacher_accounts") payload = [
       { id: "T02", status: "No Login" },
       { id: "T03", email: "sara@example.invalid", status: "No Login" },
@@ -68,17 +75,29 @@ try {
   await page.getByRole("heading", { name: "Administrator Dashboard" }).waitFor();
   await page.locator("#upcoming-exams li").filter({ hasText: /English.*Open.*Dubai time/ }).waitFor();
   await page.locator("#upcoming-exams li").filter({ hasText: /Arabic.*Upcoming.*Dubai time/ }).waitFor();
+  await page.locator("#draft-exams").getByText("Fictional draft exam").waitFor();
   await page.getByRole("button", { name: "Exam Roster", exact: true }).click();
   await page.locator("#exam-schedule li").filter({ hasText: /Fictional draft exam.*Dates to be set.*Grade 2/ }).waitFor();
   assert.equal(await page.locator("#roster-panel").isVisible(), false);
+  await page.locator("#exam-schedule-year").selectOption("future-year");
+  await page.getByText("No exams match the selected filters.").waitFor();
+  await page.locator("#exam-schedule-year").selectOption("");
+  await page.locator("#exam-schedule-teachers summary").click();
+  await page.getByRole("checkbox", { name: "Ms. Sara Example" }).check();
+  assert.equal(await page.locator("#exam-schedule li").count(), 1);
+  await page.getByRole("checkbox", { name: "All Teachers" }).check();
+  assert.equal(await page.locator("#exam-schedule li").count(), 3);
   await page.getByRole("button", { name: "Recordings & Results", exact: true }).click();
+  await page.getByRole("table", { name: "Submission progress by grade" }).getByRole("row", {
+    name: "Fictional QR exam Grade 1 2 1 1",
+  }).waitFor();
   await page.locator('#filters select[name="grade_label"]').selectOption(["Grade 1"]);
   assert.deepEqual(await page.locator('#filters select[name="section_label"] option').allTextContents(), ["All Sections", "1A"]);
   await page.getByRole("button", { name: "Grades & Sections", exact: true }).click();
   await page.getByText("Grade 1 · 1 student", { exact: true }).click();
   const firstGrade = page.getByRole("table", { name: "Grade 1 students" });
   await firstGrade.getByRole("columnheader", { name: "ESIS number" }).waitFor();
-  await firstGrade.getByRole("row", { name: "محمد علي 001 Section A" }).waitFor();
+  await firstGrade.getByRole("row", { name: "Mohammed Ali 001 Section A" }).waitFor();
   assert.equal(await page.getByRole("row", { name: "Fictional Second 002 Section A" }).isVisible(), false);
   await page.getByText("Grade 2 · 1 student", { exact: true }).click();
   await page.getByRole("row", { name: "Fictional Second 002 Section A" }).waitFor();
@@ -86,6 +105,7 @@ try {
   assert.equal(await page.getByRole("button", { name: "Add Section", exact: true }).count(), 0);
   await page.getByRole("button", { name: "Teachers", exact: true }).click();
   await page.getByText("Mrs. Fictional · Email not available", { exact: true }).waitFor();
+  await page.locator(".assignment-exams").getByText("Fictional QR exam", { exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Send Invitation", exact: true }).count(), 0);
   assert.equal(await page.getByRole("button", { name: "Teacher Imports", exact: true }).count(), 0);
   const downloadEvent = page.waitForEvent("download");
@@ -122,6 +142,12 @@ try {
   assert.equal(target.searchParams.get("section"), section);
   const qr = page.getByRole("img", { name: /QR code for Fictional QR exam/ });
   assert.ok((await qr.getAttribute("src")).startsWith("data:image/png;"));
+  await page.locator(".section-qr-address").getByText(target.href, { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Create New Exam", exact: true }).click();
+  assert.equal(await page.getByLabel("Exam title").inputValue(), "");
+  page.once("dialog", dialog => dialog.accept());
+  await page.locator("#exam-list li").filter({ hasText: "Fictional draft exam" }).getByRole("button", { name: "Delete Draft" }).click();
+  await page.getByText("Exam draft deleted.").waitFor();
   console.log("Edge verified card previews, PNG download, print isolation, bulk selection, and section QR links with fictional data.");
 } finally {
   await browser.close();

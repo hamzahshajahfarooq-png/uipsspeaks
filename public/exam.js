@@ -154,7 +154,6 @@ record.addEventListener("click", async () => {
     code = undefined;
     const maximum = Math.min(limits.maxSeconds * 8000, Math.floor((limits.maxBytes - 44) / 2));
     if (maximum < limits.minSeconds * 8000) throw new Error("This exam's recording settings are invalid. Contact your teacher.");
-    document.querySelector("#speaking-prompt").textContent = limits.prompt;
     document.querySelector("#deadline").textContent = `Submit by ${localTime.format(new Date(limits.deadline))} Dubai time.`;
     capture = new AudioWorkletNode(context, "speaking-recorder", { processorOptions: { maximum } });
     capture.port.onmessage = ({ data }) => {

@@ -119,7 +119,7 @@ async function staffApi(request, env, pathname) {
       token: session, body: { p_attempt: id },
     });
     if (playbackState.ok && (await playbackState.json())?.deletedAt) {
-      return json({ error: "This recording was deleted under the school’s retention policy." }, 410);
+      return json({ error: "This recording was deleted." }, 410);
     }
     const signed = await storage(env, `sign/${bucket}/${detail.path}`, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -174,6 +174,7 @@ async function staffApi(request, env, pathname) {
       if (input.operation === "teacher_accounts") result = await call("teacher_accounts");
       else if (input.operation === "generate_teacher_cards") result = await generateTeacherCards(env, call, input.data, request.url);
       else if (input.operation === "generate_codes") result = await generateCodes(env, call, input.data);
+      else if (input.operation === "delete_draft") result = await call("delete_draft", { p_exam: input.data?.id });
       else if (input.operation === "configure_rubric") result = await call("configure_rubric", {
         p_exam: input.data?.id, p_rubric: input.data?.rubric,
       });
@@ -203,6 +204,7 @@ async function staffApi(request, env, pathname) {
       exam_fields: "Check the exam title, term, subject, and maximum mark.",
       exam_exists: "This year already has an exam for that term and subject.",
       exam_not_draft: "Only exam drafts can be edited or scheduled.",
+      delete_draft_only: "Only an unpublished draft with no student records can be deleted.",
       schedule_dates: "Edit the draft and enter opening and closing times before scheduling.",
       exam_no_students: "No students are enrolled for the selected year and sections.",
       account: "This email may already have a Supabase account. Ask the portal administrator to verify the account before linking it.",
@@ -332,7 +334,7 @@ function storage(env, path, options = {}) {
 }
 
 async function deleteAudio(env, call, id) {
-  const request = await call("retention", { p_action: "request", p_data: { id } });
+  const request = await call("request_recording_delete", { p_attempt: id });
   if (!request?.path) return request;
   const removed = await storage(env, bucket, {
     method: "DELETE",
@@ -452,7 +454,10 @@ async function studentApi(request, env, url) {
       limited: "Too many code attempts. Wait a minute and try again.",
     };
     if (check.error) return json({ error: errors[check.error] }, check.error === "limited" ? 429 : 400);
-    if (url.pathname === "/api/exam/code") return json(check);
+    if (url.pathname === "/api/exam/code") {
+      const { name, title, subject, grade, section } = check;
+      return json({ name, title, subject, grade, section });
+    }
     if (!attemptSecret.test(input.session ?? "")) return json({ error: "Invalid recording request." }, 400);
     const start = await rpc("start_attempt", {
       p_code: `\\x${codeHash}`, p_exam: exam, p_section: section,
@@ -463,8 +468,8 @@ async function studentApi(request, env, url) {
     if (session.error) {
       return json({ error: errors[session.error] ?? "A recording is already in progress for this exam." }, 409);
     }
-    const { deadline, minSeconds, maxSeconds, maxBytes, prompt, title } = session;
-    return json({ deadline, minSeconds, maxSeconds, maxBytes, prompt, title });
+    const { deadline, minSeconds, maxSeconds, maxBytes, title } = session;
+    return json({ deadline, minSeconds, maxSeconds, maxBytes, title });
   }
   return json({ error: "This endpoint was not found." }, 404);
 }

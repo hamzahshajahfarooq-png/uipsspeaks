@@ -22,9 +22,9 @@ Staff can sign in once their Supabase Auth user has an active UIPS staff profile
 1. Open **Admin Access** and sign in with the administrator account.
 2. Add the current academic year. Confirm the school’s grade and section labels under **Grades & Sections**.
 3. View the student roster in **Grades & Sections**. Under **Teachers**, use **Preview Card** for one teacher or **Print Selected Cards** for a group. Generate and print each sign-in card or download it as a PNG before closing the preview. Share each card privately with its teacher. Generating a replacement card changes that teacher’s password. Class assignments are managed in the same Teachers page.
-4. In **Exams**, save a draft with the Dubai opening and closing times, participating sections, prompt, and recording limits. Add an optional rubric while the exam is in draft. Schedule the exam to capture the participating roster.
+4. In **Exams**, choose **Create New Exam** and save the draft. Set the Dubai opening and closing times, participating sections, prompt, and recording limits before scheduling. Administrators can delete unpublished drafts from this page. Schedule an exam to capture the participating roster.
 5. In the scheduled exam, open **Section Links and QR Codes** and print or copy the links. Generate the student codes and distribute each code privately to its matching student. Generating a replacement batch revokes the previous codes.
-6. **Exam Roster** shows saved exams, dates, and participating grades. To mark recordings, open **Recordings & Results** as an administrator or choose a class under **My Classes** as a teacher. Save drafts or finalize marks. Use **Next Unmarked** to move between submissions. Closing an exam preserves playback and exports.
+6. **Exam Roster** shows saved exams, dates, and participating grades, with academic year and teacher filters. Open **Recordings & Results** for submission totals by grade and student recordings. Teachers can choose a class under **My Classes**. Use **Next Unmarked** to move between submissions. Administrators can delete an audio file from its recording panel after confirming. The action is audited and preserves the submission and marks.
 
 ## Recording, capacity, and retention
 

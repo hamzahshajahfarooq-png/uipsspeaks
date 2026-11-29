@@ -50,8 +50,21 @@
           <h2>Open and upcoming exams</h2>
           <ul id="upcoming-exams" class="student-list"></ul>
         </section>
+        <section id="planned-exams" class="workspace-panel" hidden>
+          <h2>Drafts to schedule</h2>
+          <p id="overview-draft-status" role="status"></p>
+          <ul id="draft-exams" class="student-list"></ul>
+        </section>
         <section id="my-classes" class="workspace-panel" hidden></section>
         <section class="workspace-panel" id="exam-roster-summary" aria-label="Exam schedule" hidden>
+          <div class="exam-schedule-filters">
+            <label for="exam-schedule-year">Academic year</label>
+            <select id="exam-schedule-year"></select>
+            <details id="exam-schedule-teachers">
+              <summary>Teachers</summary>
+              <div id="exam-teacher-choices"></div>
+            </details>
+          </div>
           <ul id="exam-schedule" class="student-list"></ul>
         </section>
         <section class="workspace-panel" id="roster-panel">
@@ -59,6 +72,15 @@
             <div><h2>Student recordings</h2><p id="totals" role="status"></p></div>
           </div>
           <div id="filters" class="filters"></div>
+          <section id="grade-submission-summary" hidden>
+            <h3>Submission progress by grade</h3>
+            <div class="grade-summary-scroll">
+              <table class="grade-table" aria-label="Submission progress by grade">
+                <thead><tr><th scope="col">Exam</th><th scope="col">Grade</th><th scope="col">Expected</th><th scope="col">Submitted</th><th scope="col">Not submitted</th></tr></thead>
+                <tbody id="grade-submission-rows"></tbody>
+              </table>
+            </div>
+          </section>
           <div id="status-filters" class="status-filters" role="group" aria-label="Quick submission filters"></div>
           <ul id="students" class="student-list"></ul>
         </section>
@@ -67,7 +89,7 @@
         <p id="mark-meta" dir="auto"></p>
         <audio id="recording-player" controls preload="metadata"></audio>
         <button id="refresh-audio" class="secondary" type="button">Refresh Audio</button>
-        <p id="deleted-audio" hidden>This recording was deleted under the school’s retention policy.</p>
+        <p id="deleted-audio" hidden>This audio recording was deleted.</p>
         <form id="mark-form" method="post">
           <label id="mark-label">Mark <input name="mark" type="number" min="0" step=".01" required></label>
           <label id="mark-slider-label">Adjust mark <input id="mark-slider" type="range" min="0" step=".01"></label>

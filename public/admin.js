@@ -1,6 +1,7 @@
 import { qrImage, writeResultsXlsx } from "/vendor/admin-tools.js";
 import { mountTeacherCards } from "/teacher-cards.js";
 import { schoolSections, classLabel, termLabels } from "/workspace.js";
+import { englishStudentName } from "/student-name.js";
 
 export const adminViews = {
   years: ["Academic Years", "Set up the years used to organize exams and enrollments."],
@@ -99,6 +100,8 @@ export async function mountAdmin(container, action, refreshRoster) {
       </form>
     </section>
     <section data-admin-view="exams" hidden>
+      <button type="button" class="primary" id="create-exam">Create New Exam</button>
+      <label>Academic year<select id="exam-admin-year"></select></label>
       <ul id="exam-list"></ul>
       <form id="rubric-form" hidden>
         <label>Rubric criteria, one per line (label | maximum)
@@ -210,7 +213,7 @@ export async function mountAdmin(container, action, refreshRoster) {
         summaryCell.textContent = classLabel(section) + " · " + sectionStudents.length + " enrolled";
         for (const student of sectionStudents) {
           const row = body.insertRow();
-          row.insertCell().textContent = student.name;
+          row.insertCell().textContent = englishStudentName(student.name);
           row.insertCell().textContent = student.number.startsWith("UIPS-TEST-") ? "" : student.number;
           row.insertCell().textContent = section.section;
         }
@@ -229,6 +232,7 @@ export async function mountAdmin(container, action, refreshRoster) {
     const print = get("qr-print");
     print.hidden = false;
     print.replaceChildren();
+    report(exam.state === "draft" ? "These section links will become available to students after you schedule the exam." : "");
     try {
       for (const id of exam.sections) {
         const section = catalog.sections.find((entry) => entry.id === id);
@@ -245,7 +249,10 @@ export async function mountAdmin(container, action, refreshRoster) {
         const link = document.createElement("a");
         link.href = url.href;
         link.textContent = "Open Exam Link";
-        block.append(title, img, link, actionButton("Copy Link", async () => {
+        const address = document.createElement("p");
+        address.className = "section-qr-address";
+        address.textContent = url.href;
+        block.append(title, img, address, link, actionButton("Copy Link", async () => {
           try { await navigator.clipboard.writeText(url.href); report("Exam link copied."); }
           catch { report("Copy was blocked. Open the link to copy its address."); }
         }));
@@ -271,6 +278,26 @@ export async function mountAdmin(container, action, refreshRoster) {
     } else saveCsv("uips-exam-results.csv", results, headers);
   }
 
+  async function deleteDraft(exam, notify = report) {
+    if (!confirm('Permanently delete the draft "' + exam.title + '"?')) return;
+    try {
+      await admin("delete_draft", { id: exam.id });
+      if (get("new-exam").dataset.id === exam.id) get("new-exam").reset();
+      if (rubricExam?.id === exam.id) get("rubric-form").hidden = true;
+      get("qr-print").hidden = true;
+      await render();
+      await refreshRoster();
+      notify("Exam draft deleted.");
+    } catch (error) {
+      notify(error.message);
+    }
+  }
+
+  function filterExamList() {
+    const year = get("exam-admin-year").value;
+    for (const item of get("exam-list").children) item.hidden = Boolean(year && item.dataset.year !== year);
+  }
+
   async function render() {
     catalog = await admin("catalog");
     const accounts = await admin("teacher_accounts");
@@ -282,7 +309,13 @@ export async function mountAdmin(container, action, refreshRoster) {
     options(get("assign-form").elements.teacherId, catalog.teachers.map((t) => [t.id, t.name]));
     const gradeYear = get("grade-year");
     options(gradeYear, years);
-    if (!gradeYear.value && years.length) gradeYear.value = (catalog.years.find(y => /^2026[-–]2027$/.test(y.label)) ?? catalog.years.find(y => !/^TEST/i.test(y.label)) ?? catalog.years[0]).id;
+    const schoolYear = catalog.years.find(y => /^2026[-–/]2027$/.test(y.label)) ?? catalog.years.find(y => !/^TEST/i.test(y.label)) ?? catalog.years[0];
+    if (!gradeYear.value && schoolYear) gradeYear.value = schoolYear.id;
+    const examYear = get("exam-admin-year");
+    const previousExamYear = examYear.options.length ? examYear.value : schoolYear?.id;
+    options(examYear, years);
+    examYear.options[0].textContent = "All Years";
+    if (previousExamYear) examYear.value = previousExamYear;
     gradeYear.options[0].disabled = true;
     list("year-list", catalog.years, (item, year) => {
       item.textContent = [year.label, year.starts_on, year.ends_on].filter(Boolean).join(" · ");
@@ -307,6 +340,13 @@ export async function mountAdmin(container, action, refreshRoster) {
           const section = sections.find(([id]) => id === assignment.section_id)?.[1];
           const year = years.find(([id]) => id === assignment.academic_year_id)?.[1];
           entry.textContent = [year, section, assignment.subject].filter(Boolean).join(" · ");
+          const assignedExams = catalog.exams.filter(exam => exam.academic_year_id === assignment.academic_year_id &&
+            exam.subject === assignment.subject && exam.sections.includes(assignment.section_id));
+          const tests = document.createElement("p");
+          tests.className = "assignment-exams";
+          tests.textContent = assignedExams.length ? assignedExams.map(exam =>
+            exam.title + (exam.state === "draft" ? " (Draft)" : "")).join(" · ") : "No speaking test assigned yet.";
+          entry.append(tests);
           entry.append(actionButton("Remove Assignment", async () => {
             if (!confirm(`Remove this assignment for ${teacher.name}? This also removes access to its archived recordings.`)) return;
             if (await op("remove_assignment", {
@@ -333,14 +373,16 @@ export async function mountAdmin(container, action, refreshRoster) {
     const closed = (e) => e.state === "closed" || Date.parse(e.closes_at) <= Date.now();
     list("exam-list", catalog.exams.filter((e) => e.state === "draft" || !closed(e)), (item, exam) => {
       const state = exam.state === "draft" ? "Draft" : Date.parse(exam.opens_at) > Date.now() ? "Scheduled" : "Open";
-      item.textContent = `${exam.title} · ${exam.subject} · ${state} · ${stamp(exam.opens_at)}`;
+      item.dataset.year = exam.academic_year_id;
+      item.textContent = [exam.title, exam.subject, state, exam.opens_at && "Opens " + stamp(exam.opens_at),
+        exam.created_at && "Created " + stamp(exam.created_at) + " (Dubai time)"].filter(Boolean).join(" · ");
       item.append(actionButton(exam.state === "draft" ? "Schedule Exam" : "Close Exam", async () => {
         const operation = exam.state === "draft" ? "schedule_exam" : "close_exam";
         if (!confirm(exam.state === "draft" ? "Use the current roster for this exam?" : "Close this exam to new recordings?")) return;
         if (await op(operation, { id: exam.id }, "Exam updated.")) { await render(); await refreshRoster(); }
       }));
+      item.append(actionButton("Section Links and QR Codes", () => qrLinks(exam)));
       if (exam.state !== "draft") {
-        item.append(actionButton("Section Links and QR Codes", () => qrLinks(exam)));
         item.append(actionButton("Generate Student Codes", async () => {
           if (!confirm("Generate new private codes for this exam? Any previous codes for it will stop working.")) return;
           const codes = await op("generate_codes", { id: exam.id }, "Codes downloaded. Give each student only their own code.");
@@ -348,6 +390,7 @@ export async function mountAdmin(container, action, refreshRoster) {
             ({ name, number, grade, section, code })));
         }));
       } else {
+        item.append(actionButton("Delete Draft", () => deleteDraft(exam)));
         item.append(actionButton("Edit Draft", () => {
           const form = get("new-exam");
           form.dataset.id = exam.id;
@@ -372,6 +415,7 @@ export async function mountAdmin(container, action, refreshRoster) {
         }));
       }
     });
+    filterExamList();
     for (const [id, include] of [["archive", closed], ["current-results", (e) => !closed(e)]]) {
       list(id, catalog.exams.filter((e) => e.state !== "draft" && include(e)), (item, exam) => {
         item.textContent = `${exam.title} · ${exam.subject}`;
@@ -382,6 +426,7 @@ export async function mountAdmin(container, action, refreshRoster) {
   }
 
   get("grade-year").addEventListener("change", showGrades);
+  get("exam-admin-year").addEventListener("change", filterExamList);
   async function showRetention() {
     const policy = await op("get_retention");
     if (!policy?.keep_days) return;
@@ -423,6 +468,10 @@ export async function mountAdmin(container, action, refreshRoster) {
     } finally { event.submitter.disabled = false; }
   });
   const draftForm = get("new-exam");
+  get("create-exam").addEventListener("click", () => {
+    draftForm.reset();
+    draftForm.elements.term.focus();
+  });
   options(draftForm.elements.term, termLabels);
   draftForm.elements.term.addEventListener("change", () => {
     if (!draftForm.elements.title.value || termLabels.some(([, title]) => title === draftForm.elements.title.value))
@@ -454,16 +503,22 @@ export async function mountAdmin(container, action, refreshRoster) {
       const saveOperation = fields.id ? operation.replace("create_", "update_") : operation;
       event.submitter.disabled = true;
       try {
-        if (await op(saveOperation, fields, "Saved.")) { form.reset(); await render(); await refreshRoster(); }
+        if (await op(saveOperation, fields, "Saved.")) {
+          if (id === "new-exam") get("exam-admin-year").value = fields.yearId;
+          form.reset();
+          await render();
+          await refreshRoster();
+        }
       } finally { event.submitter.disabled = false; }
     });
   }
 
   await render();
-  return (view) => {
+  function showView(view) {
     for (const panel of container.querySelectorAll("[data-admin-view]")) panel.hidden = panel.dataset.adminView !== view;
     if (view !== "exams") get("qr-print").hidden = true;
     report("");
     if (view === "archive") void showRetention();
-  };
+  }
+  return { showView, deleteDraft };
 }

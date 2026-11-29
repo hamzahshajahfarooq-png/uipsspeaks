@@ -22,6 +22,9 @@ const admin = document.querySelector("#admin");
 const navigation = document.querySelector("#workspace-nav");
 const overview = document.querySelector("#workspace-metrics");
 const rosterPanel = document.querySelector("#roster-panel");
+const scheduleYear = document.querySelector("#exam-schedule-year");
+const scheduleTeachers = document.querySelector("#exam-teacher-choices");
+const selectedTeachers = new Set();
 const signInPanel = document.querySelector("#sign-in-panel");
 const schoolTime = new Intl.DateTimeFormat("en-AE", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai",
@@ -80,8 +83,9 @@ function button(text, handler) {
   return element;
 }
 
-function filteredRows() {
-  const activeFilters = Array.from(filters.querySelectorAll("select"));
+function filteredRows({ includeAllSubmissions = false } = {}) {
+  const activeFilters = Array.from(filters.querySelectorAll("select"))
+    .filter(select => !includeAllSubmissions || select.name !== "submission_status");
   return rows.filter((row) =>
     (!selectedClass || (row.grade_label === selectedClass.grade && row.section_label === selectedClass.section &&
       row.year_label === selectedClass.year && row.subject === selectedClass.subject)) &&
@@ -105,6 +109,9 @@ function showRoster() {
   const count = (value) => visible.filter((row) => row.submission_status === value).length;
   document.querySelector("#totals").textContent =
     `${visible.length} expected · ${visible.length - count("Missing")} submitted · ${count("Missing")} missing · ${count("Marked")} marked`;
+  const summary = document.querySelector("#grade-submission-summary");
+  summary.hidden = staff.role !== "administrator" || selectedView !== "results";
+  if (!summary.hidden) showGradeResults();
   overview.replaceChildren(...[
     ["Expected", visible.length], ["Submitted", visible.length - count("Missing")],
     ["Missing", count("Missing")], ["Marked", count("Marked")],
@@ -154,6 +161,45 @@ function showRoster() {
   }
 }
 
+function showGradeResults() {
+  const groups = new Map();
+  for (const row of filteredRows({ includeAllSubmissions: true })) {
+    const key = JSON.stringify([row.exam_id, row.grade_label]);
+    if (!groups.has(key)) groups.set(key, { title: row.exam_title, grade: row.grade_label, expected: 0, submitted: 0 });
+    const group = groups.get(key);
+    group.expected += 1;
+    if (row.submission_status !== "Missing") group.submitted += 1;
+  }
+  const values = [...groups.values()].sort((a, b) =>
+    a.title.localeCompare(b.title) || a.grade.localeCompare(b.grade, "en", { numeric: true }));
+  const body = document.querySelector("#grade-submission-rows");
+  body.replaceChildren();
+  for (const {title, grade, expected, submitted} of values) {
+    const row = body.insertRow();
+    for (const field of [title, grade, expected, submitted, expected - submitted]) row.insertCell().textContent = field;
+  }
+  if (!values.length) {
+    const cell = body.insertRow().insertCell();
+    cell.colSpan = 5;
+    cell.textContent = "Student totals will appear after an exam is scheduled.";
+  }
+}
+
+function schoolYearLabel(label) {
+  return label.replace(/^(\d{4})[-–](\d{4})$/, "$1/$2");
+}
+
+function examTiming(exam) {
+  const values = [];
+  if (exam.opens_at) values.push("Opens " + schoolTime.format(new Date(exam.opens_at)));
+  if (exam.closes_at) values.push("Closes " + schoolTime.format(new Date(exam.closes_at)));
+  return values.length ? values.join(" · ") + " (Dubai time)" : "Dates to be set";
+}
+
+function createdLabel(exam) {
+  return exam.created_at ? "Created " + schoolTime.format(new Date(exam.created_at)) + " (Dubai time)" : "";
+}
+
 function showExamOverview() {
   const now = Date.now();
   const items = (workspace.exams ?? []).filter(e => e.state === "scheduled" && Date.parse(e.closes_at) > now).map(exam => {
@@ -161,8 +207,8 @@ function showExamOverview() {
     const title = document.createElement("strong");
     title.textContent = exam.title;
     const info = document.createElement("span");
-    info.textContent = [exam.subject, exam.year_label, Date.parse(exam.opens_at) > now ? "Upcoming" : "Open",
-      "Opens " + schoolTime.format(new Date(exam.opens_at)), "Closes " + schoolTime.format(new Date(exam.closes_at)) + " (Dubai time)"].join(" · ");
+    info.textContent = [exam.subject, schoolYearLabel(exam.year_label), Date.parse(exam.opens_at) > now ? "Upcoming" : "Open",
+      examTiming(exam), createdLabel(exam)].filter(Boolean).join(" · ");
     item.append(title, info);
     return item;
   });
@@ -172,24 +218,36 @@ function showExamOverview() {
     items.push(empty);
   }
   document.querySelector("#upcoming-exams").replaceChildren(...items);
+  const drafts = (workspace.exams ?? []).filter(exam => exam.state === "draft");
+  document.querySelector("#planned-exams").hidden = selectedView !== "overview" || staff.role !== "administrator" || !drafts.length;
+  document.querySelector("#draft-exams").replaceChildren(...drafts.map(exam => {
+    const item = document.createElement("li");
+    const title = document.createElement("strong");
+    title.textContent = exam.title;
+    const timing = document.createElement("span");
+    timing.textContent = [exam.subject, schoolYearLabel(exam.year_label), examTiming(exam), createdLabel(exam)].filter(Boolean).join(" · ");
+    item.append(title, timing);
+    if (adminView) item.append(button("Delete Draft", () => adminView.deleteDraft(exam, message => {
+      document.querySelector("#overview-draft-status").textContent = message;
+    })));
+    return item;
+  }));
 }
 
 function showExamSchedule() {
   const now = Date.now();
-  const items = (workspace.exams ?? []).map(exam => {
+  const matches = (workspace.exams ?? []).filter(exam => (!scheduleYear.value || scheduleYear.value === exam.academic_year_id) &&
+    (!selectedTeachers.size || exam.assigned_teacher_ids?.some(teacher => selectedTeachers.has(teacher))));
+  const items = matches.map(exam => {
     const item = document.createElement("li");
     const content = document.createElement("div");
     const title = document.createElement("strong");
     title.textContent = exam.title;
     const schedule = document.createElement("p");
-    const timing = exam.opens_at && exam.closes_at
-      ? "Opens " + schoolTime.format(new Date(exam.opens_at)) +
-        " · Closes " + schoolTime.format(new Date(exam.closes_at)) + " (Dubai time)"
-      : "Dates to be set";
     const state = exam.state === "draft" ? "Draft"
       : exam.state === "closed" || Date.parse(exam.closes_at) <= now ? "Closed"
         : Date.parse(exam.opens_at) > now ? "Upcoming" : "Open";
-    schedule.textContent = [exam.subject, state, timing].join(" · ");
+    schedule.textContent = [exam.subject, schoolYearLabel(exam.year_label), state, examTiming(exam)].join(" · ");
     const grades = document.createElement("p");
     grades.textContent = exam.grades?.length ? exam.grades.join(", ") : "No grades selected";
     content.append(title, schedule, grades);
@@ -198,17 +256,50 @@ function showExamSchedule() {
   });
   if (!items.length) {
     const empty = document.createElement("li");
-    empty.textContent = "No exams are available yet.";
+    empty.textContent = scheduleYear.value || selectedTeachers.size ? "No exams match the selected filters." : "No exams are available yet.";
     items.push(empty);
   }
   document.querySelector("#exam-schedule").replaceChildren(...items);
 }
+
+function showExamScheduleFilters() {
+  const year = scheduleYear.value;
+  scheduleYear.replaceChildren(new Option("All Years", ""), ...(workspace.years ?? []).map(entry =>
+    new Option(schoolYearLabel(entry.label), entry.id)));
+  if ([...scheduleYear.options].some(option => option.value === year)) scheduleYear.value = year;
+  const teachers = workspace.teachers ?? [];
+  for (const id of selectedTeachers) if (!teachers.some(teacher => teacher.id === id)) selectedTeachers.delete(id);
+  const teacherBox = (text, id) => {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = id;
+    input.checked = id ? selectedTeachers.has(id) : selectedTeachers.size === 0;
+    label.append(input, text);
+    return label;
+  };
+  scheduleTeachers.replaceChildren(teacherBox("All Teachers", ""), ...teachers.map(teacher => teacherBox(teacher.name, teacher.id)));
+  document.querySelector("#exam-schedule-teachers").hidden = !teachers.length;
+}
+
+scheduleYear.addEventListener("change", showExamSchedule);
+scheduleTeachers.addEventListener("change", (event) => {
+  const input = event.target;
+  if (!input.value) {
+    selectedTeachers.clear();
+    for (const other of scheduleTeachers.querySelectorAll('input[value]:not([value=""])')) other.checked = false;
+  } else if (input.checked) selectedTeachers.add(input.value);
+  else selectedTeachers.delete(input.value);
+  scheduleTeachers.querySelector('input[value=""]').checked = selectedTeachers.size === 0;
+  showExamSchedule();
+});
 
 async function refreshRoster() {
   const previous = Object.fromEntries(Array.from(filters.querySelectorAll("select"),
     select => [select.name, Array.from(select.selectedOptions, option => option.value)]));
   [rows, workspace] = await Promise.all([call("roster"), call("catalog")]);
   showExamOverview();
+  showExamScheduleFilters();
   showExamSchedule();
   const sections = schoolSections(workspace.sections ?? []);
   const grades = [...new Set(sections.map(section => section.grade))];
@@ -216,7 +307,7 @@ async function refreshRoster() {
     .map(exam => ["exam:" + exam.id, exam.title + " · " + exam.subject + " · " + exam.year_label]);
   const options = (entries) => entries.map(value => [value, value]);
   const definitions = [
-    ["year_label","Academic Year","All Years",options((workspace.years ?? []).map(year => year.label))],
+    ["year_label","Academic Year","All Years",(workspace.years ?? []).map(year => [year.label, schoolYearLabel(year.label)])],
     ["term","Exam","All Exams",[...termLabels,...legacy]],
     ["subject","Subject","All Subjects",options(["English","Arabic"])],
     ["grade_label","Grade","All Grades",options(grades),true],
@@ -307,13 +398,14 @@ function navigate(view, views, { focus = true } = {}) {
   showClasses();
   overview.hidden = view !== "overview";
   document.querySelector("#exam-overview").hidden = view !== "overview";
+  showExamOverview();
   marking.hidden = true;
   markRequest += 1;
   detail = undefined;
   player.removeAttribute("src");
   player.load();
   admin.hidden = !adminSection;
-  if (adminSection) adminView?.(view);
+  if (adminSection) adminView?.showView(view);
   if (!rosterPanel.hidden) {
     const filter = filters.querySelector('[name="window_status"]');
     if (filter) filter.value = view === "archive" ? "Closed" : "";
@@ -376,7 +468,7 @@ async function openMark(id) {
     player.hidden = !detail.audio;
     document.querySelector("#refresh-audio").hidden = !detail.audio;
     document.querySelector("#deleted-audio").hidden = !detail.retention?.deletedAt;
-    deleteAudio.hidden = !detail.retention?.eligible;
+    deleteAudio.hidden = staff.role !== "administrator" || !detail.retention?.canDelete;
     if (detail.audio) player.src = detail.audio;
     markForm.elements.mark.max = detail.maxMark;
     markForm.elements.mark.value = detail.mark ?? "";
@@ -466,8 +558,8 @@ player.addEventListener("error", () => {
   if (detail && !player.hidden) markStatus.textContent = "Audio could not load. Select Refresh Audio before marking.";
 });
 deleteAudio.addEventListener("click", async () => {
-  if (!detail?.retention?.eligible ||
-      !confirm("Permanently delete this recording under the approved retention policy? Marks and submission history will be kept.")) return;
+  if (staff?.role !== "administrator" || !detail?.retention?.canDelete ||
+      !confirm("Permanently delete this audio recording? The submission record and marks will be kept.")) return;
   deleteAudio.disabled = true;
   try {
     await action({ action: "delete_audio", id: detail.id });
