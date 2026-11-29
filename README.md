@@ -15,16 +15,16 @@ Apply the versioned SQL in `supabase/migrations` in chronological order through 
 
 The production hostname is `uipsspeaks.online`, attached to Worker `uipsspeaks`. Keep account tokens out of the repository. Set the runtime keys through Wrangler secrets and the project URL through Worker configuration. Use the publishable key for staff session requests and the dedicated server key for Storage and privileged RPCs. The project's Auth admin endpoint currently requires the legacy service-role JWT in `SUPABASE_AUTH_ADMIN_KEY`. Keep both server credentials private. Preserve the code HMAC secret when redeploying. Rotating it invalidates previously issued codes and pending recording sessions. Deploy with `npm run deploy`.
 
-Supabase Auth must allow the exact portal `/setup` URL. Staff can sign in only once their Auth user has an active UIPS staff profile. Keep any shared project's global Auth and email settings coordinated with its other applications. Administrators can create private teacher setup and reset links for direct distribution. Email invitations and self-service reset emails require a working SMTP configuration for the school’s recipient addresses.
+Staff can sign in once their Supabase Auth user has an active UIPS staff profile. Teacher cards use a school email or school username and a generated password that works directly at Staff Sign In.
 
 ## First exam
 
-1. Open **Admin Access** and sign in with the administrator account. If the school supplied a private setup link instead of a password, use that link to set a password first.
+1. Open **Admin Access** and sign in with the administrator account.
 2. Add the current academic year. Confirm the school’s grade and section labels under **Grades & Sections**.
-3. View the student roster in **Grades & Sections**. In **Teachers**, assign teachers by year, section, and subject. Generate logins for new teachers and share each teacher’s temporary password privately. Temporary passwords expire after 24 hours and can only be used to choose a new password.
+3. View the student roster in **Grades & Sections**. Under **Teachers**, use **Preview Card** for one teacher or **Print Selected Cards** for a group. Generate and print each sign-in card or download it as a PNG before closing the preview. Share each card privately with its teacher. Generating a replacement card changes that teacher’s password. Class assignments are managed in the same Teachers page.
 4. In **Exams**, save a draft with the Dubai opening and closing times, participating sections, prompt, and recording limits. Add an optional rubric while the exam is in draft. Schedule the exam to capture the participating roster.
 5. In the scheduled exam, open **Section Links and QR Codes** and print or copy the links. Generate the student codes and distribute each code privately to its matching student. Generating a replacement batch revokes the previous codes.
-6. In the exam roster, filter to the class and open a recording. Save drafts or finalize marks. Use **Next Unmarked** to move between submissions. Closing an exam preserves playback and exports.
+6. **Exam Roster** shows saved exams, dates, and participating grades. To mark recordings, open **Recordings & Results** as an administrator or choose a class under **My Classes** as a teacher. Save drafts or finalize marks. Use **Next Unmarked** to move between submissions. Closing an exam preserves playback and exports.
 
 ## Recording, capacity, and retention
 

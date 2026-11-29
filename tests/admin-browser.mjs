@@ -14,7 +14,10 @@ try {
       { id: section, grade: "Grade 1", section: "Section A" },
       { id: "another-section", grade: "Grade 2", section: "Section A" },
     ],
-    teachers: [{ id: "T02", name: "Mrs. Fictional", email: null }], assignments: [],
+    teachers: [
+      { id: "T02", name: "Mrs. Fictional", email: null },
+      { id: "T03", name: "Ms. Sara Example", email: "sara@example.invalid" },
+    ], assignments: [],
     students: [
       { year: "year-fixture", section, number: "001", name: "محمد علي" },
       { year: "year-fixture", section: "another-section", number: "002", name: "Fictional Second" },
@@ -22,13 +25,18 @@ try {
     exams: [{
       id: exam, title: "Fictional QR exam", subject: "English", state: "scheduled",
       opens_at: new Date(Date.now() - 60000).toISOString(),
-      closes_at: new Date(Date.now() + 60000).toISOString(), sections: [section],
+      closes_at: new Date(Date.now() + 60000).toISOString(), sections: [section], grades: ["Grade 1"],
     }, {
       id: "future", title: "Fictional Arabic exam", subject: "Arabic", state: "scheduled", term: 1,
       opens_at: new Date(Date.now() + 60000).toISOString(),
       closes_at: new Date(Date.now() + 120000).toISOString(), sections: [section],
+      grades: ["Grade 1"],
+    }, {
+      id: "draft", title: "Fictional draft exam", subject: "English", state: "draft", term: 2,
+      opens_at: null, closes_at: null, sections: ["another-section"], grades: ["Grade 2"],
     }],
   };
+  let cardRequest;
   await page.route("**/api/staff/**", async (route) => {
     const endpoint = new URL(route.request().url()).pathname.split("/").pop();
     if (endpoint === "me") return route.fulfill({ status: 401, json: { error: "Fictional session unavailable." } });
@@ -38,11 +46,19 @@ try {
     if (endpoint === "roster") payload = [];
     if (endpoint === "catalog") payload = { ...catalog, exams: catalog.exams.map(entry => ({ ...entry, year_label: catalog.years[0].label })) };
     if (operation?.operation === "catalog") payload = catalog;
-    if (operation?.operation === "teacher_accounts") payload = [{ id: "T02", status: "No Login" }];
-    if (operation?.operation === "generate_teacher_logins") payload = {
-      credentials: [{ id: "T02", login: "fictional-t02", password: "fictional-password", url: origin + "/staff?role=teacher" }],
-      skipped: [],
-    };
+    if (operation?.operation === "teacher_accounts") payload = [
+      { id: "T02", status: "No Login" },
+      { id: "T03", email: "sara@example.invalid", status: "No Login" },
+    ];
+    if (operation?.operation === "generate_teacher_cards") {
+      cardRequest = operation.data;
+      payload = {
+        credentials: operation.data.ids.map(id => ({
+          id, login: id === "T02" ? "t02" : "sara@example.invalid", password: "D7PK9TF6QW",
+        })),
+        skipped: [],
+      };
+    }
     await route.fulfill({ json: payload });
   });
   await page.goto(origin + "/staff");
@@ -53,6 +69,9 @@ try {
   await page.locator("#upcoming-exams li").filter({ hasText: /English.*Open.*Dubai time/ }).waitFor();
   await page.locator("#upcoming-exams li").filter({ hasText: /Arabic.*Upcoming.*Dubai time/ }).waitFor();
   await page.getByRole("button", { name: "Exam Roster", exact: true }).click();
+  await page.locator("#exam-schedule li").filter({ hasText: /Fictional draft exam.*Dates to be set.*Grade 2/ }).waitFor();
+  assert.equal(await page.locator("#roster-panel").isVisible(), false);
+  await page.getByRole("button", { name: "Recordings & Results", exact: true }).click();
   await page.locator('#filters select[name="grade_label"]').selectOption(["Grade 1"]);
   assert.deepEqual(await page.locator('#filters select[name="section_label"] option').allTextContents(), ["All Sections", "1A"]);
   await page.getByRole("button", { name: "Grades & Sections", exact: true }).click();
@@ -70,8 +89,29 @@ try {
   assert.equal(await page.getByRole("button", { name: "Send Invitation", exact: true }).count(), 0);
   assert.equal(await page.getByRole("button", { name: "Teacher Imports", exact: true }).count(), 0);
   const downloadEvent = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Generate and Download Login" }).click();
-  assert.equal((await downloadEvent).suggestedFilename(), "uips-private-teacher-logins.csv");
+  await page.getByRole("button", { name: "Preview Card for Ms. Sara Example" }).click();
+  await page.getByRole("img", { name: /Ms. Sara Example.*Password shown after generation/ }).waitFor();
+  assert.equal(cardRequest, undefined);
+  await page.getByRole("button", { name: "Generate Card", exact: true }).click();
+  await page.getByRole("img", { name: /sara@example.invalid.*Password D7PK9TF6QW/ }).waitFor();
+  assert.deepEqual(cardRequest, { ids: ["T03"], replaceIds: [] });
+  await page.getByRole("link", { name: "Download PNG for Ms. Sara Example" }).click();
+  const download = await downloadEvent;
+  assert.equal(download.suggestedFilename(), "uips-t03-sign-in.png");
+  if (process.env.UIPS_CARD_SAMPLE) await download.saveAs(process.env.UIPS_CARD_SAMPLE);
+  await page.emulateMedia({ media: "print" });
+  assert.equal(await page.getByRole("button", { name: "Print Card", exact: true }).isVisible(), false);
+  assert.equal(await page.locator("#teacher-card-previews img").isVisible(), true);
+  assert.equal(await page.locator("main").isVisible(), false);
+  await page.emulateMedia({ media: "screen" });
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  assert.equal(await page.locator("#teacher-card-previews img").count(), 0);
+  await page.getByRole("checkbox", { name: "Select All" }).check();
+  await page.getByRole("button", { name: "Print Selected Cards" }).click();
+  await page.getByRole("button", { name: "Generate Cards and Replace Existing Passwords" }).click();
+  await page.getByRole("button", { name: "Print Cards", exact: true }).waitFor();
+  assert.deepEqual(cardRequest, { ids: ["T02", "T03"], replaceIds: ["T03"] });
+  await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Exams", exact: true }).click();
   await page.getByRole("button", { name: "Section Links and QR Codes" }).first().click();
   const link = page.getByRole("link", { name: "Open Exam Link" });
@@ -82,7 +122,7 @@ try {
   assert.equal(target.searchParams.get("section"), section);
   const qr = page.getByRole("img", { name: /QR code for Fictional QR exam/ });
   assert.ok((await qr.getAttribute("src")).startsWith("data:image/png;"));
-  console.log("Edge rendered the admin dashboard, downloaded fictional login details, and generated a section link and QR image. Staff APIs were mocked.");
+  console.log("Edge verified card previews, PNG download, print isolation, bulk selection, and section QR links with fictional data.");
 } finally {
   await browser.close();
 }

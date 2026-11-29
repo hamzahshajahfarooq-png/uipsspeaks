@@ -20,18 +20,18 @@
     <section id="sign-in-panel" class="sign-in-panel">
       <p class="workspace-kicker" id="entry-role">United International Private School</p>
       <h1 id="sign-in-title">Staff Sign In</h1>
-      <p class="workspace-subtitle">Use your school staff account.</p>
+      <p class="workspace-subtitle" id="staff-sign-in-help">Use the email or username and password on your teacher sign-in card.</p>
       <form id="sign-in" method="post">
-      <label>School email or username <input name="email" type="text" autocomplete="username" required></label>
-      <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
-      <button class="primary">Sign In</button>
-      <button class="secondary" type="button" id="recover">Reset Password</button>
+        <label for="staff-login">School email or username</label>
+        <input id="staff-login" name="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        <label for="staff-password">Password</label>
+        <div class="staff-password-field">
+          <input id="staff-password" name="password" type="password" autocomplete="current-password" required>
+          <button class="secondary" id="toggle-staff-password" type="button" aria-controls="staff-password" aria-label="Show password">Show</button>
+        </div>
+        <button class="primary staff-submit">Sign In</button>
       </form>
-      <form id="first-password" method="post" hidden>
-        <label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
-        <label>Confirm new password<input name="confirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
-        <button type="submit" class="primary">Save Password</button>
-      </form>
+      <p class="staff-card-help">Need a new card? Ask the school administrator.</p>
     </section>
     <p id="status" role="status"></p>
     <section id="roster" class="workspace-grid" hidden>
@@ -51,9 +51,12 @@
           <ul id="upcoming-exams" class="student-list"></ul>
         </section>
         <section id="my-classes" class="workspace-panel" hidden></section>
+        <section class="workspace-panel" id="exam-roster-summary" aria-label="Exam schedule" hidden>
+          <ul id="exam-schedule" class="student-list"></ul>
+        </section>
         <section class="workspace-panel" id="roster-panel">
           <div class="workspace-panel-heading">
-            <div><h2>Exam roster</h2><p id="totals" role="status"></p></div>
+            <div><h2>Student recordings</h2><p id="totals" role="status"></p></div>
           </div>
           <div id="filters" class="filters"></div>
           <div id="status-filters" class="status-filters" role="group" aria-label="Quick submission filters"></div>

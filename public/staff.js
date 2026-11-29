@@ -35,14 +35,26 @@ let staff;
 let adminView;
 let selectedView = "overview";
 const intent = new URLSearchParams(location.search).get("role");
+const passwordToggle = document.querySelector("#toggle-staff-password");
+passwordToggle.addEventListener("click", () => {
+  const field = form.elements.password;
+  const showing = field.type === "password";
+  field.type = showing ? "text" : "password";
+  passwordToggle.textContent = showing ? "Hide" : "Show";
+  passwordToggle.setAttribute("aria-label", showing ? "Hide password" : "Show password");
+});
 if (intent === "teacher" || intent === "admin") {
   document.querySelector("#sign-in-title").textContent = intent === "admin" ? "Administrator Sign In" : "Teacher Sign In";
+  if (intent === "admin") {
+    document.querySelector("#staff-sign-in-help").textContent = "Sign in with your administrator account.";
+    document.querySelector(".staff-card-help").hidden = true;
+  }
 }
 
 const coreViews = {
   overview: ["Overview", "Assigned exam activity and class totals."],
   classes: ["My Classes", "Open an assigned class to view students and recordings."],
-  roster: ["Exam Roster", "Filter by exam, class, or submission status to find the next recording."],
+  roster: ["Exam Roster", "See exam dates and the grades taking each exam."],
   archive: ["Archive", "Review closed exams and their recordings."],
 };
 
@@ -162,11 +174,42 @@ function showExamOverview() {
   document.querySelector("#upcoming-exams").replaceChildren(...items);
 }
 
+function showExamSchedule() {
+  const now = Date.now();
+  const items = (workspace.exams ?? []).map(exam => {
+    const item = document.createElement("li");
+    const content = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = exam.title;
+    const schedule = document.createElement("p");
+    const timing = exam.opens_at && exam.closes_at
+      ? "Opens " + schoolTime.format(new Date(exam.opens_at)) +
+        " · Closes " + schoolTime.format(new Date(exam.closes_at)) + " (Dubai time)"
+      : "Dates to be set";
+    const state = exam.state === "draft" ? "Draft"
+      : exam.state === "closed" || Date.parse(exam.closes_at) <= now ? "Closed"
+        : Date.parse(exam.opens_at) > now ? "Upcoming" : "Open";
+    schedule.textContent = [exam.subject, state, timing].join(" · ");
+    const grades = document.createElement("p");
+    grades.textContent = exam.grades?.length ? exam.grades.join(", ") : "No grades selected";
+    content.append(title, schedule, grades);
+    item.append(content);
+    return item;
+  });
+  if (!items.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "No exams are available yet.";
+    items.push(empty);
+  }
+  document.querySelector("#exam-schedule").replaceChildren(...items);
+}
+
 async function refreshRoster() {
   const previous = Object.fromEntries(Array.from(filters.querySelectorAll("select"),
     select => [select.name, Array.from(select.selectedOptions, option => option.value)]));
   [rows, workspace] = await Promise.all([call("roster"), call("catalog")]);
   showExamOverview();
+  showExamSchedule();
   const sections = schoolSections(workspace.sections ?? []);
   const grades = [...new Set(sections.map(section => section.grade))];
   const legacy = (workspace.exams ?? []).filter(exam => !exam.term && exam.state !== "draft")
@@ -259,7 +302,8 @@ function navigate(view, views, { focus = true } = {}) {
   title.tabIndex = -1;
   document.querySelector("#workspace-subtitle").textContent = view === "overview" && staff.role === "administrator"
     ? "Monitor school exam activity and manage the next speaking session." : subtitle;
-  rosterPanel.hidden = adminSection || view === "classes";
+  rosterPanel.hidden = view === "roster" || view === "classes" || (adminSection && !["results", "archive"].includes(view));
+  document.querySelector("#exam-roster-summary").hidden = view !== "roster";
   showClasses();
   overview.hidden = view !== "overview";
   document.querySelector("#exam-overview").hidden = view !== "overview";
@@ -270,7 +314,7 @@ function navigate(view, views, { focus = true } = {}) {
   player.load();
   admin.hidden = !adminSection;
   if (adminSection) adminView?.(view);
-  if (!adminSection) {
+  if (!rosterPanel.hidden) {
     const filter = filters.querySelector('[name="window_status"]');
     if (filter) filter.value = view === "archive" ? "Closed" : "";
     showRoster();
@@ -443,48 +487,14 @@ document.querySelector("#next").addEventListener("click", () => {
   else markStatus.textContent = "No other unmarked recordings match your filters.";
 });
 
-document.querySelector("#recover").addEventListener("click", async () => {
-  if (!form.elements.email.reportValidity()) return;
-  try {
-    const result = await call("recover", { email: form.elements.email.value });
-    status.textContent = result.message;
-  } catch (error) {
-    status.textContent = error.message;
-  }
-});
-
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const trigger = form.querySelector("button");
+  const trigger = event.submitter;
   trigger.disabled = true;
   status.textContent = "Signing in…";
   try {
     const profile = await call("login", Object.fromEntries(new FormData(form)));
     form.reset();
-    if (profile.setupToken) {
-      const change = document.querySelector("#first-password");
-      form.hidden = true;
-      change.hidden = false;
-      status.textContent = "Choose your own password before opening your classes.";
-      change.onsubmit = async (submission) => {
-        submission.preventDefault();
-        const { password, confirm } = Object.fromEntries(new FormData(change));
-        if (password !== confirm) { status.textContent = "The passwords do not match."; return; }
-        if (password === form.elements.password.value) { status.textContent = "Choose a password different from your temporary password."; return; }
-        submission.submitter.disabled = true;
-        try {
-          await call("password", { password, setupToken: profile.setupToken });
-          change.reset();
-          change.hidden = true;
-          change.onsubmit = null;
-          form.reset();
-          form.hidden = false;
-          status.textContent = "Password saved. Sign in with your new password.";
-        } catch (error) { status.textContent = error.message; }
-        finally { submission.submitter.disabled = false; }
-      };
-      return;
-    }
     await showWorkspace(profile);
   } catch (error) {
     status.textContent = error.message;

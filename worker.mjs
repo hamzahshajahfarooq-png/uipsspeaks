@@ -58,50 +58,6 @@ async function staffApi(request, env, pathname) {
   const session = request.headers.get("Cookie")?.match(/(?:^|;\s*)uips_staff=([\w.-]+)/)?.[1];
   const cookieOptions = "; Path=/api/staff; Secure; HttpOnly; SameSite=Strict";
 
-  if (pathname === "/api/staff/recover" && request.method === "POST") {
-    const { email } = await readJson(request) ?? {};
-    if (typeof email !== "string" || email.length > 254) return json({ error: "Enter your school email." }, 400);
-    const known = await privilegedRpc(env, "staff_email_exists", { p_email: email });
-    if (known.ok && await known.json()) {
-      const redirect = new URL("/setup", new URL(request.url).origin);
-      await supabase(env, `/auth/v1/recover?redirect_to=${encodeURIComponent(redirect.href)}`, { body: { email } });
-    }
-    return json({ message: "If recovery email is available for this account, a link will arrive. Contact a school administrator for a private reset link if it does not arrive." });
-  }
-
-  if (pathname === "/api/staff/password" && request.method === "POST") {
-    const input = await readJson(request) ?? {};
-    if (typeof input.password !== "string" || input.password.length < 12 || input.password.length > 128) {
-      return json({ error: "Enter a password between 12 and 128 characters." }, 400);
-    }
-    if (typeof input.setupToken === "string" && attemptSecret.test(input.setupToken)) {
-      const tokenHash = await setupDigest(input.setupToken);
-      const claim = await privilegedRpc(env, "claim_setup", { p_hash: tokenHash });
-      const userId = claim.ok && await claim.json();
-      if (!userId || !uuid.test(userId)) return json({ error: "This setup link is expired or was already used." }, 403);
-      const response = await fetch(new URL(`/auth/v1/admin/users/${userId}`, env.SUPABASE_URL), {
-        method: "PUT", headers: authAdminHeaders(env),
-        body: JSON.stringify({ password: input.password, email_confirm: true }),
-      });
-      return response.ok ? json({ ok: true })
-        : json({ error: "Could not save the password. Request a new private setup link." }, 503);
-    }
-    const token = input.token;
-    if (typeof token !== "string" || !/^[\w.-]{40,4096}$/.test(token)) {
-      return json({ error: "This setup link is invalid." }, 400);
-    }
-    const profile = await supabase(env, "/rest/v1/rpc/uips_staff_profile", { token });
-    if (!profile.ok || !(await profile.json()).length) {
-      return json({ error: "This setup link is expired or does not belong to a school account." }, 403);
-    }
-    const response = await fetch(new URL("/auth/v1/user", env.SUPABASE_URL), {
-      method: "PUT",
-      headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ password: input.password }),
-    });
-    return response.ok ? json({ ok: true }) : json({ error: "Could not set the password. Request a new link." }, 400);
-  }
-
   if (pathname === "/api/staff/logout" && request.method === "POST") {
     return json({}, 200, { "Set-Cookie": `${cookie}=${cookieOptions}; Max-Age=0` });
   }
@@ -116,18 +72,13 @@ async function staffApi(request, env, pathname) {
   if (pathname === "/api/staff/login" && request.method === "POST") {
     const input = await readJson(request);
     if (typeof input?.email !== "string" || typeof input?.password !== "string") {
-      return json({ error: "Enter your email and password." }, 400);
+      return json({ error: "Enter your email or username and your password." }, 400);
     }
     const email = teacherLoginEmail(input.email);
     const auth = await supabase(env, "/auth/v1/token?grant_type=password", {
       body: { email, password: input.password },
     });
     if (!auth.ok) {
-      if (/^[a-f0-9]{32}$/.test(input.password)) {
-        const claimToken = await teacherPasswordToken(email,input.password);
-        const pending = await privilegedRpc(env,"check_teacher_password",{p_hash:await setupDigest(claimToken)});
-        if (pending.ok && await pending.json()) return json({setupToken:claimToken});
-      }
       return json({ error: "Sign-in failed. Check your login and password." }, 401);
     }
     const { access_token, expires_in } = await auth.json();
@@ -221,9 +172,8 @@ async function staffApi(request, env, pathname) {
       result = await deleteAudio(env, call, input.id);
     } else if (input?.action === "admin" && typeof input.operation === "string") {
       if (input.operation === "teacher_accounts") result = await call("teacher_accounts");
-      else if (input.operation === "generate_teacher_logins") result = await generateTeacherLogins(env, call, input.data, request.url);
+      else if (input.operation === "generate_teacher_cards") result = await generateTeacherCards(env, call, input.data, request.url);
       else if (input.operation === "generate_codes") result = await generateCodes(env, call, input.data);
-      else if (input.operation === "invite_teacher") result = await inviteTeacher(env, call, input.data, request.url);
       else if (input.operation === "configure_rubric") result = await call("configure_rubric", {
         p_exam: input.data?.id, p_rubric: input.data?.rubric,
       });
@@ -293,36 +243,34 @@ function hex(buffer) {
   return Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-async function setupDigest(token) {
-  return `\\x${hex(await crypto.subtle.digest("SHA-256", encoder.encode(token)))}`;
-}
-
 function teacherLoginEmail(value) {
   const login = value.trim().toLowerCase();
   return /^[a-z0-9][a-z0-9.-]{2,47}$/.test(login) ? login + "@accounts.uipsspeaks.online" : login;
 }
 
-async function generateTeacherLogins(env, call, data, url) {
+async function generateTeacherCards(env, call, data, url) {
   const accounts = await call("teacher_accounts");
   if (!Array.isArray(accounts)) return accounts;
-  if (!Array.isArray(data?.ids) || !data.ids.length || data.ids.length > 25 || (data.reset && data.ids.length !== 1)) {
+  if (!Array.isArray(data?.ids) || !data.ids.length || data.ids.length > 25 || !Array.isArray(data.replaceIds)) {
     return { error: "invalid" };
   }
+  const replaceIds = new Set(data.replaceIds);
   const output = [];
   const skipped = [];
   for (const id of new Set(data.ids)) {
     const account = accounts.find(entry => entry.id === id);
-    if (!account || (account.status !== "No Login" && !data.reset)) {
+    if (!account || (account.login && !replaceIds.has(id))) {
       skipped.push(id);
       continue;
     }
-    const username = data.usernames?.[id] || id.toLowerCase();
+    const username = id.toLowerCase();
     if (!account.email && !account.login && !/^[a-z0-9][a-z0-9.-]{2,47}$/.test(username)) {
       skipped.push(id);
       continue;
     }
     const email = account.login ?? account.email ?? teacherLoginEmail(username);
-    const password = hex(crypto.getRandomValues(new Uint8Array(16)));
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const password = Array.from(crypto.getRandomValues(new Uint8Array(10)), byte => alphabet[byte % alphabet.length]).join("");
     let userId;
     if (account.login) {
       const linked = await privilegedRpc(env,"linked_teacher",{p_teacher:id});
@@ -332,7 +280,7 @@ async function generateTeacherLogins(env, call, data, url) {
     const response = await fetch(new URL("/auth/v1/admin/users" + (userId ? "/" + userId : ""),env.SUPABASE_URL), {
       method: userId ? "PUT" : "POST",
       headers: authAdminHeaders(env),
-      body: JSON.stringify({ ...(userId ? {} : {email,email_confirm:false}),password:hex(crypto.getRandomValues(new Uint8Array(32))) }),
+      body: JSON.stringify({ ...(userId ? {} : { email }), email_confirm: true, password }),
     });
     if (!response.ok) { skipped.push(id); continue; }
     if (!userId) {
@@ -344,57 +292,10 @@ async function generateTeacherLogins(env, call, data, url) {
         continue;
       }
     }
-    const claimToken = await teacherPasswordToken(email,password);
-    const issue = await privilegedRpc(env,"issue_teacher_password",{p_user:userId,p_hash:await setupDigest(claimToken)});
-    if (!issue.ok || !(await issue.json())) { skipped.push(id); continue; }
     const login = email.endsWith("@accounts.uipsspeaks.online") ? email.split("@")[0] : email;
     output.push({id,login,password,url:new URL("/staff?role=teacher",url).href});
   }
   return {credentials:output,skipped};
-}
-
-async function teacherPasswordToken(email,password) {
-  return hex(await crypto.subtle.digest("SHA-256",encoder.encode(JSON.stringify([email,password]))));
-}
-
-async function inviteTeacher(env, call, data, url) {
-  const catalog = await call("admin", { p_action: "catalog", p_data: {} });
-  if (catalog?.error) return catalog;
-  const teacher = catalog?.teachers?.find((entry) => entry.id === data?.id);
-  if (!teacher?.email) return { error: "invalid" };
-  const setup = new URL("/setup", url).href;
-  if (data?.mode === "link") {
-    let userId;
-    if (teacher.linked) {
-      const result = await privilegedRpc(env, "linked_teacher", { p_teacher: teacher.id });
-      userId = result.ok && await result.json();
-    } else {
-      const response = await fetch(new URL("/auth/v1/admin/users", env.SUPABASE_URL), {
-        method: "POST", headers: authAdminHeaders(env),
-        body: JSON.stringify({ email: teacher.email, email_confirm: false }),
-      });
-      if (!response.ok) return { error: "account" };
-      const user = await response.json();
-      const linked = await privilegedRpc(env, "link_teacher", { p_teacher: teacher.id, p_user: user.id });
-      if (linked.ok && await linked.json()) userId = user.id;
-    }
-    if (!userId || !uuid.test(userId)) return { error: "invalid" };
-    const token = hex(crypto.getRandomValues(new Uint8Array(32)));
-    const issue = await privilegedRpc(env, "issue_setup", { p_user: userId, p_hash: await setupDigest(token) });
-    return issue.ok && await issue.json() ? { link: `${setup}#setup_token=${token}` } : { error: "invalid" };
-  }
-  if (teacher.linked) return { error: "invalid" };
-  const target = new URL("/auth/v1/invite", env.SUPABASE_URL);
-  target.searchParams.set("redirect_to", setup);
-  const response = await fetch(target, {
-    method: "POST",
-    headers: authAdminHeaders(env),
-    body: JSON.stringify({ email: teacher.email }),
-  });
-  if (!response.ok) return { error: "invalid" };
-  const { id } = await response.json();
-  const result = await privilegedRpc(env, "link_teacher", { p_teacher: teacher.id, p_user: id });
-  return result.ok && await result.json() ? { ok: true } : { error: "invalid" };
 }
 
 async function codeDigest(key, value) {

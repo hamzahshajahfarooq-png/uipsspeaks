@@ -1,4 +1,5 @@
 import { qrImage, writeResultsXlsx } from "/vendor/admin-tools.js";
+import { mountTeacherCards } from "/teacher-cards.js";
 import { schoolSections, classLabel, termLabels } from "/workspace.js";
 
 export const adminViews = {
@@ -63,15 +64,32 @@ export async function mountAdmin(container, action, refreshRoster) {
       <div id="grade-roster" class="grade-roster"></div>
     </section>
     <section data-admin-view="teachers" hidden>
-      <h2>Teacher Accounts</h2>
-      <p>Temporary passwords expire after 24 hours. Download and share each teacher’s details privately.</p>
-      <button type="button" class="secondary" id="generate-logins">Generate Teacher Logins</button>
-      <ul id="teacher-accounts"></ul>
+      <section class="teacher-card-panel" aria-labelledby="teacher-accounts-title">
+        <h2 id="teacher-accounts-title">Teacher Sign-In Cards</h2>
+        <p>Preview an individual card, or select several teachers to print together.</p>
+        <div class="teacher-card-toolbar">
+          <label><input id="select-teachers" type="checkbox"> Select All</label>
+          <span id="selected-teachers" aria-live="polite"></span>
+          <button type="button" class="primary" id="preview-selected">Print Selected Cards</button>
+        </div>
+        <ul id="teacher-accounts" class="teacher-card-list"></ul>
+        <p id="teacher-selection-note" role="status"></p>
+      </section>
+      <dialog id="teacher-card-dialog" aria-labelledby="teacher-card-title">
+        <div class="teacher-card-dialog-header">
+          <h2 id="teacher-card-title">Preview Sign-In Card</h2>
+          <button id="close-cards" class="secondary" type="button" autofocus>Close</button>
+        </div>
+        <p id="teacher-card-note"></p>
+        <ul id="teacher-card-previews" class="teacher-card-previews"></ul>
+        <p id="teacher-card-status" role="status"></p>
+        <div class="teacher-card-dialog-actions">
+          <button id="generate-cards" class="primary" type="button">Generate Card</button>
+          <button id="print-cards" class="primary" type="button" hidden>Print Card</button>
+        </div>
+      </dialog>
       <h2>Class Assignments</h2>
       <ul id="teacher-list"></ul>
-      <label id="teacher-link-label" hidden>Private teacher setup link
-        <input id="teacher-link" type="url" readonly autocomplete="off">
-      </label>
       <form id="assign-form">
         <label>Teacher<select name="teacherId" required></select></label>
         <label>Academic year<select name="yearId" required></select></label>
@@ -106,7 +124,7 @@ export async function mountAdmin(container, action, refreshRoster) {
         <button type="reset" class="secondary">Clear</button>
       </form>
     </section>
-    <section data-admin-view="results" hidden><p>Open Exam Roster to filter and play recordings.</p><ul id="current-results"></ul></section>
+    <section data-admin-view="results" hidden><ul id="current-results"></ul></section>
     <section data-admin-view="archive" hidden>
       <ul id="archive"></ul>
       <h2>Recording Retention</h2>
@@ -124,6 +142,7 @@ export async function mountAdmin(container, action, refreshRoster) {
   const get = (id) => container.querySelector("#" + id);
   const report = (message) => { get("admin-status").textContent = message; };
   const admin = (operation, data) => action({ action: "admin", operation, data });
+  const showTeacherAccounts = mountTeacherCards(container.querySelector('[data-admin-view="teachers"]'), admin);
   const list = (id, values, render) => get(id).replaceChildren(...values.map((value) => {
     const item = document.createElement("li");
     render(item, value);
@@ -192,7 +211,7 @@ export async function mountAdmin(container, action, refreshRoster) {
         for (const student of sectionStudents) {
           const row = body.insertRow();
           row.insertCell().textContent = student.name;
-          row.insertCell().textContent = student.number;
+          row.insertCell().textContent = student.number.startsWith("UIPS-TEST-") ? "" : student.number;
           row.insertCell().textContent = section.section;
         }
       }
@@ -252,55 +271,10 @@ export async function mountAdmin(container, action, refreshRoster) {
     } else saveCsv("uips-exam-results.csv", results, headers);
   }
 
-  async function downloadTeacherLogins(ids, reset = false) {
-    const usernames = Object.fromEntries(Array.from(get("teacher-accounts").querySelectorAll("[data-username]"),
-      input => [input.dataset.username, input.value.trim().toLowerCase()]));
-    const generated = await op("generate_teacher_logins", { ids, reset, usernames });
-    if (!generated) return;
-    if (generated.credentials.length) {
-      saveCsv("uips-private-teacher-logins.csv", generated.credentials.map(credential => ({
-        "Teacher Full Name": catalog.teachers.find(teacher => teacher.id === credential.id).name,
-        "Login": credential.login, "Temporary Password": credential.password, "Sign-In URL": credential.url,
-      })));
-    }
-    await render();
-    report(generated.skipped.length
-      ? generated.credentials.length + " downloaded. " + generated.skipped.length + " skipped or unavailable."
-      : "Private login details downloaded. Share each teacher’s own details separately.");
-  }
-
-  function showTeacherAccounts(accounts) {
-    list("teacher-accounts", catalog.teachers, (item, teacher) => {
-      const account = accounts.find(entry => entry.id === teacher.id);
-      if (!account) return;
-      const label = document.createElement("label");
-      const check = document.createElement("input");
-      check.type = "checkbox";
-      check.value = teacher.id;
-      check.disabled = account.status !== "No Login";
-      label.append(check, " " + teacher.name + " · " + account.status);
-      item.append(label);
-      if (!account.email && !account.login) {
-        const alias = document.createElement("input");
-        alias.value = teacher.id.toLowerCase();
-        alias.dataset.username = teacher.id;
-        alias.setAttribute("aria-label", "School username for " + teacher.name);
-        item.append(alias);
-      }
-      if (account.status === "No Login") {
-        item.append(actionButton("Generate and Download Login", () => downloadTeacherLogins([teacher.id])));
-      } else {
-        item.append(actionButton("Reset Password and Download", () => {
-          if (confirm("Reset the password for " + teacher.name + "?")) return downloadTeacherLogins([teacher.id], true);
-        }));
-      }
-    });
-  }
-
   async function render() {
     catalog = await admin("catalog");
     const accounts = await admin("teacher_accounts");
-    showTeacherAccounts(Array.isArray(accounts) ? accounts : []);
+    showTeacherAccounts(catalog.teachers, Array.isArray(accounts) ? accounts : []);
     const years = catalog.years.map((y) => [y.id, y.label]);
     const sections = catalog.sections.map((s) => [s.id, `${s.grade} · ${s.section}`]);
     container.querySelectorAll('select[name="yearId"]').forEach((select) => options(select, years));
@@ -325,21 +299,6 @@ export async function mountAdmin(container, action, refreshRoster) {
     });
     list("teacher-list", catalog.teachers, (item, teacher) => {
       item.textContent = [teacher.name, teacher.email || "Email not available"].join(" · ");
-      if (teacher.email && !teacher.linked) item.append(actionButton("Send Invitation", async () => {
-        if (!confirm(`Send a school account invitation to ${teacher.email}?`)) return;
-        if (await op("invite_teacher", { id: teacher.id }, "Invitation sent.")) await render();
-      }));
-      if (teacher.email) item.append(actionButton(teacher.linked ? "Create Password Reset Link" : "Create Setup Link", async () => {
-        if (!confirm(`Create a private password link for ${teacher.name}?`)) return;
-        const result = await op("invite_teacher", { id: teacher.id, mode: "link" },
-          "Share this link privately with the named teacher.");
-        if (!result?.link) return;
-        get("teacher-link").value = result.link;
-        get("teacher-link-label").hidden = false;
-        get("teacher-link").focus();
-        get("teacher-link").select();
-        await render();
-      }));
       const assignments = catalog.assignments.filter((assignment) => assignment.teacher_id === teacher.id);
       if (assignments.length) {
         const assignmentList = document.createElement("ul");
@@ -463,13 +422,6 @@ export async function mountAdmin(container, action, refreshRoster) {
       }
     } finally { event.submitter.disabled = false; }
   });
-  get("generate-logins").addEventListener("click", async (event) => {
-    const ids = Array.from(get("teacher-accounts").querySelectorAll("input[type=checkbox]:checked"), check => check.value);
-    if (!ids.length) { report("Select one or more teachers without a login."); return; }
-    const button = event.currentTarget;
-    button.disabled = true;
-    try { await downloadTeacherLogins(ids); } finally { button.disabled = false; }
-  });
   const draftForm = get("new-exam");
   options(draftForm.elements.term, termLabels);
   draftForm.elements.term.addEventListener("change", () => {
@@ -511,10 +463,6 @@ export async function mountAdmin(container, action, refreshRoster) {
   return (view) => {
     for (const panel of container.querySelectorAll("[data-admin-view]")) panel.hidden = panel.dataset.adminView !== view;
     if (view !== "exams") get("qr-print").hidden = true;
-    if (view !== "teachers") {
-      get("teacher-link").value = "";
-      get("teacher-link-label").hidden = true;
-    }
     report("");
     if (view === "archive") void showRetention();
   };
