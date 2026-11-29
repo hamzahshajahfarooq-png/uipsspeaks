@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { strFromU8, unzipSync } from "fflate";
+import { PDFDocument } from "pdf-lib";
 import { chromium } from "playwright-core";
 
 const origin = process.env.UIPS_TEST_ORIGIN ?? "http://127.0.0.1:8787";
@@ -28,7 +29,7 @@ try {
       id: exam, title: "Fictional QR exam", subject: "English", state: "scheduled",
       opens_at: new Date(Date.now() - 60000).toISOString(),
       closes_at: new Date(Date.now() + 60000).toISOString(), sections: [section], grades: ["Grade 1"],
-      assigned_teacher_ids: ["T03"], academic_year_id: "year-fixture", section_ids: [section],
+      assigned_teacher_ids: ["T03"], academic_year_id: "year-fixture", section_ids: [section], submitted_count: 1,
     }, {
       id: "future", title: "Fictional Arabic exam", subject: "Arabic", state: "scheduled", term: 1,
       opens_at: new Date(Date.now() + 60000).toISOString(),
@@ -60,7 +61,10 @@ try {
       payload = [{ "Student ID": "001", Name: "Fictional Student", Grade: "Grade 1", Section: "Section A", Mark: 4 }];
     }
     if (operation?.operation === "section_links") payload = [{ section, link: "fictional-section-link" }];
-    if (operation?.operation === "delete_draft") catalog.exams = catalog.exams.filter(exam => exam.id !== operation.data.id);
+    if (operation?.operation === "remove_exam") {
+      catalog.exams.find(exam => exam.id === operation.data.id).removed_at = new Date().toISOString();
+    }
+    if (operation?.operation === "restore_exam") delete catalog.exams.find(exam => exam.id === operation.data.id).removed_at;
     if (operation?.operation === "teacher_accounts") payload = [
       { id: "T02", status: "No Login" },
       { id: "T03", email: "sara@example.invalid", status: "No Login" },
@@ -152,6 +156,12 @@ try {
   await page.getByRole("button", { name: "Generate Cards and Replace Existing Passwords" }).click();
   await page.getByRole("button", { name: "Print Cards", exact: true }).waitFor();
   assert.deepEqual(cardRequest, { ids: ["T02", "T03"], replaceIds: ["T03"] });
+  const pdfEvent = page.waitForEvent("download");
+  await page.getByRole("button", {name: "Bulk Download PDF"}).click();
+  const pdf = await pdfEvent;
+  assert.equal(pdf.suggestedFilename(), "uips-teacher-sign-in-cards.pdf");
+  const teacherPdf = await PDFDocument.load(await readFile(await pdf.path()));
+  assert.equal(teacherPdf.getPageCount(), 1);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Exams", exact: true }).click();
   await page.getByRole("button", { name: "Section Links and QR Codes" }).first().click();
@@ -167,8 +177,18 @@ try {
   await page.getByRole("button", { name: "Create New Exam", exact: true }).click();
   assert.equal(await page.getByLabel("Exam title").inputValue(), "");
   page.once("dialog", dialog => dialog.accept());
-  await page.locator("#exam-list li").filter({ hasText: "Fictional draft exam" }).getByRole("button", { name: "Delete Draft" }).click();
-  await page.getByText("Exam draft deleted.").waitFor();
+  const draft = page.locator("#exam-list li").filter({ hasText: "Fictional draft exam" });
+  await draft.getByRole("button", { name: "Delete Exam" }).click();
+  await page.getByText("Exam deleted from the list.").waitFor();
+  assert.equal(await draft.isVisible(), false);
+  await page.locator("#exam-admin-state").selectOption("Deleted");
+  await draft.getByRole("button", { name: "Restore Exam" }).click();
+  await draft.getByRole("button", { name: "Edit Draft" }).waitFor();
+  await page.locator("#exam-admin-state").selectOption("Submitted");
+  assert.equal(await page.locator("#exam-list li:visible").count(), 1);
+  await page.locator("#exam-list li").filter({ hasText: "Fictional QR exam" }).getByRole("button", { name: "Edit Dates" }).click();
+  await page.locator("#exam-window").getByRole("button", { name: "Save Exam Dates" }).click();
+  await page.getByText("Exam dates saved.").waitFor();
   console.log("Edge verified card previews, PNG download, print isolation, bulk selection, and section QR links with fictional data.");
 } finally {
   await browser.close();

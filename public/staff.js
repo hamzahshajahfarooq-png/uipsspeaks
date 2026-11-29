@@ -225,16 +225,22 @@ function overviewExam(exam, state) {
     navigation.querySelector('[data-view="roster"]').click();
     document.getElementById("schedule-" + exam.id)?.focus();
   }));
-  if (exam.state === "draft" && adminView) disclosure.append(button("Delete Draft", () => adminView.deleteDraft(exam, message => {
-    document.querySelector("#overview-draft-status").textContent = message;
-  })));
+  if (adminView) {
+    disclosure.append(button(exam.state === "draft" ? "Edit Draft" : "Edit Dates", () => {
+      navigation.querySelector('[data-view="exams"]').click();
+      adminView.editExam(exam);
+    }));
+    disclosure.append(button("Delete Exam", () => adminView.removeExam(exam, message => {
+      document.querySelector("#overview-draft-status").textContent = message;
+    })));
+  }
   item.append(disclosure);
   return item;
 }
 
 function showExamOverview() {
   const now = Date.now();
-  const items = (workspace.exams ?? []).filter(e => e.state === "scheduled" && Date.parse(e.closes_at) > now)
+  const items = (workspace.exams ?? []).filter(e => !e.removed_at && e.state === "scheduled" && Date.parse(e.closes_at) > now)
     .map(exam => overviewExam(exam, Date.parse(exam.opens_at) > now ? "Upcoming" : "Open"));
   if (!items.length) {
     const empty = document.createElement("li");
@@ -242,14 +248,14 @@ function showExamOverview() {
     items.push(empty);
   }
   document.querySelector("#upcoming-exams").replaceChildren(...items);
-  const drafts = (workspace.exams ?? []).filter(exam => exam.state === "draft");
+  const drafts = (workspace.exams ?? []).filter(exam => !exam.removed_at && exam.state === "draft");
   document.querySelector("#planned-exams").hidden = selectedView !== "overview" || staff.role !== "administrator" || !drafts.length;
   document.querySelector("#draft-exams").replaceChildren(...drafts.map(exam => overviewExam(exam, "Draft")));
 }
 
 function showExamSchedule() {
   const now = Date.now();
-  const matches = (workspace.exams ?? []).filter(exam => (!scheduleYear.value || scheduleYear.value === exam.academic_year_id) &&
+  const matches = (workspace.exams ?? []).filter(exam => !exam.removed_at && (!scheduleYear.value || scheduleYear.value === exam.academic_year_id) &&
     (!selectedTeachers.size || exam.assigned_teacher_ids?.some(teacher => selectedTeachers.has(teacher))));
   const items = matches.map(exam => {
     const item = document.createElement("li");

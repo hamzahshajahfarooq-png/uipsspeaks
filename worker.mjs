@@ -175,6 +175,9 @@ async function staffApi(request, env, pathname) {
       else if (input.operation === "generate_teacher_cards") result = await generateTeacherCards(env, call, input.data, request.url);
       else if (input.operation === "section_links") result = await generateSectionLinks(env, call, input.data?.id);
       else if (input.operation === "delete_draft") result = await call("delete_draft", { p_exam: input.data?.id });
+      else if (["remove_exam", "restore_exam", "update_exam_window"].includes(input.operation) && uuid.test(input.data?.id ?? "")) {
+        result = await call("exam_lifecycle", { p_action: input.operation, p_exam: input.data.id, p_data: input.data });
+      }
       else if (input.operation === "configure_rubric") result = await call("configure_rubric", {
         p_exam: input.data?.id, p_rubric: input.data?.rubric,
       });
@@ -199,6 +202,7 @@ async function staffApi(request, env, pathname) {
       exam_fields: "Check the exam title, term, subject, and maximum mark.",
       exam_exists: "This year already has an exam for that term and subject.",
       exam_not_draft: "Only exam drafts can be edited or scheduled.",
+      exam_removed: "Restore this exam before editing its dates.",
       delete_draft_only: "Only an unpublished draft with no student records can be deleted.",
       schedule_dates: "Edit the draft and enter opening and closing times before scheduling.",
       exam_no_students: "No students are enrolled for the selected year and sections.",

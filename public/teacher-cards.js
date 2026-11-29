@@ -61,6 +61,7 @@ export function mountTeacherCards(panel, request) {
   const status = modal.querySelector("#teacher-card-status");
   const generate = modal.querySelector("#generate-cards");
   const print = modal.querySelector("#print-cards");
+  const pdf = modal.querySelector("#bulk-card-pdf");
   const close = modal.querySelector("#close-cards");
   const selection = new Set();
   const logo = schoolLogo();
@@ -162,6 +163,7 @@ export function mountTeacherCards(panel, request) {
     generate.disabled = false;
     print.textContent = entries.length === 1 ? "Print Card" : "Print Cards";
     print.hidden = true;
+    pdf.hidden = true;
     status.textContent = "";
     modal.showModal();
     await draw();
@@ -198,6 +200,7 @@ export function mountTeacherCards(panel, request) {
       await draw(credentials);
       fillRows();
       print.hidden = !credentials.length;
+      pdf.hidden = !credentials.length;
       generate.hidden = credentials.length > 0;
       notes.textContent = credentials.length
         ? "Print or download before closing. Each card shows a private password."
@@ -215,6 +218,30 @@ export function mountTeacherCards(panel, request) {
   });
 
   print.addEventListener("click", () => window.print());
+  pdf.addEventListener("click", async () => {
+    const images = Array.from(previews.querySelectorAll("[data-print] img"), img => img.src);
+    if (!images.length) return;
+    busy = true;
+    pdf.disabled = true;
+    close.disabled = true;
+    try {
+      const { writeTeacherCardPdf } = await import("/vendor/teacher-card-pdf.js");
+      const bytes = await writeTeacherCardPdf(images);
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+      const download = document.createElement("a");
+      download.href = url;
+      download.download = "uips-teacher-sign-in-cards.pdf";
+      download.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      status.textContent = "PDF downloaded. Share it privately with the administrator distributing the cards.";
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      busy = false;
+      pdf.disabled = false;
+      close.disabled = false;
+    }
+  });
   close.addEventListener("click", () => modal.close());
   modal.addEventListener("cancel", event => { if (busy) event.preventDefault(); });
   modal.addEventListener("close", () => {

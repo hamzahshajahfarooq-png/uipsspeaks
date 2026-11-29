@@ -170,5 +170,22 @@ begin
     perform set_config('request.jwt.claim.sub',teacher_a::text,true);
     if exists (select from public.uips_staff_exam_roster()) or public.uips_attempt_detail(first_attempt) is not null
     then raise exception 'Removed assignment still grants archived access'; end if;
+    if public.uips_exam_lifecycle('remove_exam',e)->>'error' is distinct from 'forbidden'
+    then raise exception 'Teacher could remove an exam'; end if;
+
+    perform set_config('request.jwt.claim.sub',administrator::text,true);
+    if public.uips_exam_lifecycle('update_exam_window',e,jsonb_build_object('opensAt',now()+interval '1 hour',
+       'closesAt',now()+interval '2 hours','reopen',true))->>'ok' is distinct from 'true'
+    then raise exception 'Editing the exam window failed'; end if;
+    outcome:=public.uips_exam_lifecycle('remove_exam',e);
+    if outcome->>'ok' is distinct from 'true'
+       or not exists(select from uips.exams where id=e and removed_at is not null and state='closed')
+       or jsonb_array_length(public.uips_section_results(e,a))<>1
+       or not exists(select from uips.marks where attempt_id=first_attempt and mark=17)
+    then raise exception 'Removing an exam did not preserve submitted history'; end if;
+    outcome:=public.uips_exam_lifecycle('restore_exam',e);
+    if outcome->>'ok' is distinct from 'true'
+       or not exists(select from uips.exams where id=e and removed_at is null and state='closed')
+    then raise exception 'Restoring the exam did not return it as closed'; end if;
 end
 $test$;

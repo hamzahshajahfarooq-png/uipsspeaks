@@ -62,6 +62,14 @@
 .overview-exam-details summary span { display: block; color: var(--workspace-muted); margin-block-start: .15rem; }
 .overview-exam-details p { margin: .55rem 0; }
 .overview-exam-details button + button { margin-inline-start: .6rem; }
+#admin .exam-list-filters { display: flex; flex-wrap: wrap; gap: .8rem 1.2rem; margin: .9rem 0; }
+#admin .exam-list-filters label { min-width: min(100%, 12rem); }
+#admin #exam-list { padding: 0; list-style: none; }
+#admin #exam-list li { border-block-end: 1px solid var(--workspace-line); padding: .75rem 0; }
+#admin #exam-list p { color: var(--workspace-muted); margin: .2rem 0 .45rem; }
+.exam-list-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+#admin .exam-list-actions button { margin: 0; }
+.teacher-card-dialog-actions { flex-wrap: wrap; }
 #section-results-export { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1rem; margin-block: 1rem; }
 #section-results-export label { min-width: 0; }
 #section-results-export select { width: 100%; }

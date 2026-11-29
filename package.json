@@ -3,13 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild admin-tools.mjs --bundle --format=esm --platform=browser --outfile=public/vendor/admin-tools.js",
-    "check": "node --check worker.mjs && node --check public/staff.js && node --check public/exam.js && node --check public/admin.js && node --check public/landing.js && node --check public/pcm-worklet.js && node --check public/teacher-cards.js",
+    "build": "esbuild admin-tools.mjs teacher-card-pdf.mjs --bundle --format=esm --platform=browser --outdir=public/vendor",
+    "check": "node --check worker.mjs && node --check public/staff.js && node --check public/exam.js && node --check public/admin.js && node --check public/landing.js && node --check public/pcm-worklet.js && node --check public/teacher-cards.js && node --check teacher-card-pdf.mjs",
     "dev": "npm run build && wrangler dev",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
     "fflate": "0.8.3",
+    "pdf-lib": "1.17.1",
     "qrcode": "1.5.4",
     "read-excel-file": "9.3.20"
   },

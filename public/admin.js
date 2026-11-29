@@ -87,6 +87,7 @@ export async function mountAdmin(container, action, refreshRoster) {
         <div class="teacher-card-dialog-actions">
           <button id="generate-cards" class="primary" type="button">Generate Card</button>
           <button id="print-cards" class="primary" type="button" hidden>Print Card</button>
+          <button id="bulk-card-pdf" class="secondary" type="button" hidden>Bulk Download PDF</button>
         </div>
       </dialog>
       <h2>Class Assignments</h2>
@@ -100,9 +101,26 @@ export async function mountAdmin(container, action, refreshRoster) {
       </form>
     </section>
     <section data-admin-view="exams" hidden>
-      <button type="button" class="primary" id="create-exam">Create New Exam</button>
-      <label>Academic year<select id="exam-admin-year"></select></label>
+      <h2>Created Exams</h2>
+      <div class="exam-list-filters">
+        <label>Academic year<select id="exam-admin-year"></select></label>
+        <label>Exam status<select id="exam-admin-state">
+          <option value="">All Statuses</option>
+          <option>Draft</option><option>Upcoming</option><option>Open</option>
+          <option>Closed</option><option>Submitted</option><option>Deleted</option>
+        </select></label>
+      </div>
       <ul id="exam-list"></ul>
+      <p id="empty-exam-list" hidden>No exams match the selected year and status.</p>
+      <form id="exam-window" hidden>
+        <h3 id="exam-window-title">Edit Exam Dates</h3>
+        <label>Opens (Dubai time)<input name="opensAt" type="datetime-local" required></label>
+        <label>Closes (Dubai time)<input name="closesAt" type="datetime-local" required></label>
+        <label class="check" id="reopen-exam-option" hidden><input name="reopen" type="checkbox"> Reopen this exam with these dates</label>
+        <button class="primary">Save Exam Dates</button>
+        <button class="secondary" type="button" id="cancel-exam-window">Cancel</button>
+      </form>
+      <button type="button" class="primary" id="create-exam">Create New Exam</button>
       <form id="rubric-form" hidden>
         <label>Rubric criteria, one per line (label | maximum)
           <textarea name="rubric" rows="4" placeholder="Clarity | 10"></textarea>
@@ -110,6 +128,7 @@ export async function mountAdmin(container, action, refreshRoster) {
         <button class="primary">Save Rubric</button>
       </form>
       <form id="new-exam">
+        <h3 id="exam-form-title">Create Exam Draft</h3>
         <label>Term<select name="term" required></select></label>
         <label>Exam title<input name="title" required maxlength="120"></label>
         <label>Subject<select name="subject"><option>English</option><option>Arabic</option></select></label>
@@ -273,16 +292,17 @@ export async function mountAdmin(container, action, refreshRoster) {
     } else saveCsv("uips-exam-results.csv", results, resultsHeaders);
   }
 
-  async function deleteDraft(exam, notify = report) {
-    if (!confirm('Permanently delete the draft "' + exam.title + '"?')) return;
+  async function removeExam(exam, notify = report) {
+    if (!confirm('Delete "' + exam.title + '" from the exam list? Saved recordings and results will stay in Archive.')) return;
     try {
-      await admin("delete_draft", { id: exam.id });
+      await admin("remove_exam", { id: exam.id });
       if (get("new-exam").dataset.id === exam.id) get("new-exam").reset();
+      if (get("exam-window").dataset.id === exam.id) get("exam-window").hidden = true;
       if (rubricExam?.id === exam.id) get("rubric-form").hidden = true;
       get("qr-print").hidden = true;
       await render();
       await refreshRoster();
-      notify("Exam draft deleted.");
+      notify("Exam deleted from the list.");
     } catch (error) {
       notify(error.message);
     }
@@ -290,7 +310,48 @@ export async function mountAdmin(container, action, refreshRoster) {
 
   function filterExamList() {
     const year = get("exam-admin-year").value;
-    for (const item of get("exam-list").children) item.hidden = Boolean(year && item.dataset.year !== year);
+    const state = get("exam-admin-state").value;
+    let visible = 0;
+    for (const item of get("exam-list").children) {
+      const matchesState = state === "Submitted" ? item.dataset.submitted === "true" && item.dataset.state !== "Deleted"
+        : state ? item.dataset.state === state : item.dataset.state !== "Deleted";
+      item.hidden = Boolean((year && item.dataset.year !== year) || !matchesState);
+      if (!item.hidden) visible += 1;
+    }
+    get("empty-exam-list").hidden = visible > 0;
+  }
+
+  const localTime = (time) => time ? new Date(Date.parse(time) + 4 * 3600000).toISOString().slice(0,16) : "";
+
+  function editExam(exam) {
+    exam = catalog.exams.find(entry => entry.id === exam.id);
+    if (!exam || exam.removed_at) return;
+    if (exam.state !== "draft") {
+      const form = get("exam-window");
+      form.dataset.id = exam.id;
+      form.elements.opensAt.value = localTime(exam.opens_at);
+      form.elements.closesAt.value = localTime(exam.closes_at);
+      form.elements.reopen.checked = false;
+      get("reopen-exam-option").hidden = exam.state !== "closed";
+      get("exam-window-title").textContent = "Edit Dates · " + exam.title;
+      form.hidden = false;
+      form.elements.opensAt.focus();
+      return;
+    }
+    const form = get("new-exam");
+    form.dataset.id = exam.id;
+    form.elements.term.required = Boolean(exam.term);
+    get("exam-form-title").textContent = "Edit Draft · " + exam.title;
+    form.querySelector(".primary").textContent = "Save Draft Changes";
+    for (const [field, value] of Object.entries({term: exam.term, title: exam.title, subject: exam.subject,
+      yearId: exam.academic_year_id, instructions: exam.instructions, prompt: exam.prompt,
+      opensAt: localTime(exam.opens_at), closesAt: localTime(exam.closes_at),
+      maximumMark: exam.max_mark, minimumSeconds: exam.min_seconds, maximumSeconds: exam.max_seconds})) {
+      form.elements[field].value = value ?? "";
+    }
+    form.elements.teacherRetakes.checked = exam.teacher_retakes;
+    form.querySelectorAll("[name=sections]").forEach(check => { check.checked = exam.sections.includes(check.value); });
+    form.elements.title.focus();
   }
 
   async function render() {
@@ -366,39 +427,48 @@ export async function mountAdmin(container, action, refreshRoster) {
       return tag;
     }));
     const closed = (e) => e.state === "closed" || Date.parse(e.closes_at) <= Date.now();
-    list("exam-list", catalog.exams.filter((e) => e.state === "draft" || !closed(e)), (item, exam) => {
-      const state = exam.state === "draft" ? "Draft" : Date.parse(exam.opens_at) > Date.now() ? "Scheduled" : "Open";
+    list("exam-list", catalog.exams, (item, exam) => {
+      const state = exam.removed_at ? "Deleted" : exam.state === "draft" ? "Draft"
+        : closed(exam) ? "Closed" : Date.parse(exam.opens_at) > Date.now() ? "Upcoming" : "Open";
       item.dataset.year = exam.academic_year_id;
-      item.textContent = [exam.title, exam.subject, state, exam.opens_at && "Opens " + stamp(exam.opens_at),
-        exam.created_at && "Created " + stamp(exam.created_at) + " (Dubai time)"].filter(Boolean).join(" · ");
-      item.append(actionButton(exam.state === "draft" ? "Schedule Exam" : "Close Exam", async () => {
-        const operation = exam.state === "draft" ? "schedule_exam" : "close_exam";
-        if (!confirm(exam.state === "draft" ? "Use the current roster for this exam?" : "Close this exam to new recordings?")) return;
-        if (await op(operation, { id: exam.id }, "Exam updated.")) { await render(); await refreshRoster(); }
-      }));
-      item.append(actionButton("Section Links and QR Codes", () => qrLinks(exam)));
-      if (exam.state === "draft") {
-        item.append(actionButton("Delete Draft", () => deleteDraft(exam)));
-        item.append(actionButton("Edit Draft", () => {
-          const form = get("new-exam");
-          form.dataset.id = exam.id;
-          const localTime = (time) => time ? new Date(Date.parse(time) + 4 * 3600000).toISOString().slice(0,16) : "";
-          for (const [field, value] of Object.entries({term: exam.term, title: exam.title, subject: exam.subject,
-            yearId: exam.academic_year_id, instructions: exam.instructions, prompt: exam.prompt,
-            opensAt: localTime(exam.opens_at), closesAt: localTime(exam.closes_at),
-            maximumMark: exam.max_mark, minimumSeconds: exam.min_seconds, maximumSeconds: exam.max_seconds})) {
-            form.elements[field].value = value ?? "";
+      item.dataset.state = state;
+      item.dataset.submitted = Boolean(exam.submitted_count > 0);
+      const title = document.createElement("strong");
+      title.textContent = exam.title;
+      const details = document.createElement("p");
+      details.textContent = [exam.subject, state, (exam.submitted_count ?? 0) + " submitted",
+        exam.opens_at && "Opens " + stamp(exam.opens_at), exam.closes_at && "Closes " + stamp(exam.closes_at),
+        exam.created_at && "Created " + stamp(exam.created_at)].filter(Boolean).join(" · ");
+      const controls = document.createElement("div");
+      controls.className = "exam-list-actions";
+      item.append(title, details, controls);
+      if (state === "Deleted") {
+        controls.append(actionButton("Restore Exam", async () => {
+          if (await op("restore_exam", { id: exam.id }, "Exam restored.")) {
+            get("exam-admin-state").value = "";
+            await render();
+            await refreshRoster();
           }
-          form.elements.teacherRetakes.checked = exam.teacher_retakes;
-          form.querySelectorAll("[name=sections]").forEach(check => { check.checked = exam.sections.includes(check.value); });
-          form.elements.title.focus();
         }));
-        item.append(actionButton("Edit Rubric", () => {
+        return;
+      }
+      controls.append(actionButton(state === "Draft" ? "Edit Draft" : "Edit Dates", () => editExam(exam)),
+        actionButton("Delete Exam", () => removeExam(exam)));
+      if (state !== "Closed") {
+        controls.append(actionButton(state === "Draft" ? "Schedule Exam" : "Close Exam", async () => {
+          const operation = state === "Draft" ? "schedule_exam" : "close_exam";
+          if (!confirm(state === "Draft" ? "Use the current roster for this exam?" : "Close this exam to new recordings?")) return;
+          if (await op(operation, { id: exam.id }, "Exam updated.")) { await render(); await refreshRoster(); }
+        }));
+        controls.append(actionButton("Section Links and QR Codes", () => qrLinks(exam)));
+      }
+      if (state === "Draft") {
+        controls.append(actionButton("Edit Rubric", () => {
           rubricExam = exam;
           const form = get("rubric-form");
           form.hidden = false;
-          form.elements.rubric.value = (exam.rubric ?? []).map((criterion) =>
-            `${criterion.label} | ${criterion.max}`).join("\n");
+          form.elements.rubric.value = (exam.rubric ?? []).map(criterion =>
+            criterion.label + " | " + criterion.max).join("\n");
           form.elements.rubric.focus();
         }));
       }
@@ -415,6 +485,27 @@ export async function mountAdmin(container, action, refreshRoster) {
 
   get("grade-year").addEventListener("change", showGrades);
   get("exam-admin-year").addEventListener("change", filterExamList);
+  get("exam-admin-state").addEventListener("change", filterExamList);
+  get("cancel-exam-window").addEventListener("click", () => { get("exam-window").hidden = true; });
+  get("exam-window").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = form.elements;
+    if (fields.reopen.checked && !confirm("Reopen this exam with these dates? Earlier recordings and marks will stay available.")) return;
+    event.submitter.disabled = true;
+    try {
+      if (await op("update_exam_window", {
+        id: form.dataset.id, opensAt: fields.opensAt.value + ":00+04:00",
+        closesAt: fields.closesAt.value + ":00+04:00", reopen: fields.reopen.checked,
+      }, "Exam dates saved.")) {
+        form.hidden = true;
+        await render();
+        await refreshRoster();
+      }
+    } finally {
+      event.submitter.disabled = false;
+    }
+  });
   get("rubric-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -441,6 +532,7 @@ export async function mountAdmin(container, action, refreshRoster) {
   });
   const draftForm = get("new-exam");
   get("create-exam").addEventListener("click", () => {
+    get("exam-window").hidden = true;
     draftForm.reset();
     draftForm.elements.term.focus();
   });
@@ -452,7 +544,12 @@ export async function mountAdmin(container, action, refreshRoster) {
   get("select-sections").addEventListener("click", () => {
     draftForm.querySelectorAll("[name=sections]").forEach(check => { check.checked = true; });
   });
-  draftForm.addEventListener("reset", () => { delete draftForm.dataset.id; });
+  draftForm.addEventListener("reset", () => {
+    delete draftForm.dataset.id;
+    draftForm.elements.term.required = true;
+    get("exam-form-title").textContent = "Create Exam Draft";
+    draftForm.querySelector(".primary").textContent = "Save Exam Draft";
+  });
   get("year-form").addEventListener("reset", (event) => {
     const form = event.currentTarget;
     delete form.dataset.id;
@@ -494,5 +591,5 @@ export async function mountAdmin(container, action, refreshRoster) {
     }
     report("");
   }
-  return { showView, deleteDraft };
+  return { showView, removeExam, editExam };
 }
