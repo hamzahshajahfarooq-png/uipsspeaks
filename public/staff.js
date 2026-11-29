@@ -17,11 +17,11 @@ const markInput = markForm.elements.mark;
 markSlider.addEventListener("input", () => { markInput.value = markSlider.value; });
 markInput.addEventListener("input", () => { markSlider.value = markInput.value || "0"; });
 const retake = document.querySelector("#retake");
-const deleteAudio = document.querySelector("#delete-audio");
 const admin = document.querySelector("#admin");
 const navigation = document.querySelector("#workspace-nav");
 const overview = document.querySelector("#workspace-metrics");
 const rosterPanel = document.querySelector("#roster-panel");
+const sectionExport = document.querySelector("#section-results-export");
 const scheduleYear = document.querySelector("#exam-schedule-year");
 const scheduleTeachers = document.querySelector("#exam-teacher-choices");
 const selectedTeachers = new Set();
@@ -58,6 +58,7 @@ const coreViews = {
   overview: ["Overview", "Assigned exam activity and class totals."],
   classes: ["My Classes", "Open an assigned class to view students and recordings."],
   roster: ["Exam Roster", "See exam dates and the grades taking each exam."],
+  results: ["Recordings & Results", "Play recordings and download results for your assigned classes."],
   archive: ["Archive", "Review closed exams and their recordings."],
 };
 
@@ -200,18 +201,41 @@ function createdLabel(exam) {
   return exam.created_at ? "Created " + schoolTime.format(new Date(exam.created_at)) + " (Dubai time)" : "";
 }
 
+function overviewExam(exam, state) {
+  const item = document.createElement("li");
+  const disclosure = document.createElement("details");
+  disclosure.className = "overview-exam-details";
+  const summary = document.createElement("summary");
+  const title = document.createElement("strong");
+  title.textContent = exam.title;
+  const info = document.createElement("span");
+  info.textContent = [exam.subject, state, examTiming(exam), createdLabel(exam)].filter(Boolean).join(" · ");
+  summary.append(title, info);
+  const grades = exam.grades ?? [];
+  const gradeText = document.createElement("p");
+  gradeText.textContent = grades.length ? grades.length + (grades.length === 1 ? " grade · " : " grades · ") + grades.join(", ")
+    : "No grades selected";
+  const yearText = document.createElement("p");
+  yearText.textContent = "Academic year " + schoolYearLabel(exam.year_label);
+  disclosure.append(summary, gradeText, yearText, button("View in Exam Roster", () => {
+    selectedTeachers.clear();
+    showExamScheduleFilters();
+    scheduleYear.value = exam.academic_year_id;
+    showExamSchedule();
+    navigation.querySelector('[data-view="roster"]').click();
+    document.getElementById("schedule-" + exam.id)?.focus();
+  }));
+  if (exam.state === "draft" && adminView) disclosure.append(button("Delete Draft", () => adminView.deleteDraft(exam, message => {
+    document.querySelector("#overview-draft-status").textContent = message;
+  })));
+  item.append(disclosure);
+  return item;
+}
+
 function showExamOverview() {
   const now = Date.now();
-  const items = (workspace.exams ?? []).filter(e => e.state === "scheduled" && Date.parse(e.closes_at) > now).map(exam => {
-    const item = document.createElement("li");
-    const title = document.createElement("strong");
-    title.textContent = exam.title;
-    const info = document.createElement("span");
-    info.textContent = [exam.subject, schoolYearLabel(exam.year_label), Date.parse(exam.opens_at) > now ? "Upcoming" : "Open",
-      examTiming(exam), createdLabel(exam)].filter(Boolean).join(" · ");
-    item.append(title, info);
-    return item;
-  });
+  const items = (workspace.exams ?? []).filter(e => e.state === "scheduled" && Date.parse(e.closes_at) > now)
+    .map(exam => overviewExam(exam, Date.parse(exam.opens_at) > now ? "Upcoming" : "Open"));
   if (!items.length) {
     const empty = document.createElement("li");
     empty.textContent = "There are no open or upcoming exams.";
@@ -220,18 +244,7 @@ function showExamOverview() {
   document.querySelector("#upcoming-exams").replaceChildren(...items);
   const drafts = (workspace.exams ?? []).filter(exam => exam.state === "draft");
   document.querySelector("#planned-exams").hidden = selectedView !== "overview" || staff.role !== "administrator" || !drafts.length;
-  document.querySelector("#draft-exams").replaceChildren(...drafts.map(exam => {
-    const item = document.createElement("li");
-    const title = document.createElement("strong");
-    title.textContent = exam.title;
-    const timing = document.createElement("span");
-    timing.textContent = [exam.subject, schoolYearLabel(exam.year_label), examTiming(exam), createdLabel(exam)].filter(Boolean).join(" · ");
-    item.append(title, timing);
-    if (adminView) item.append(button("Delete Draft", () => adminView.deleteDraft(exam, message => {
-      document.querySelector("#overview-draft-status").textContent = message;
-    })));
-    return item;
-  }));
+  document.querySelector("#draft-exams").replaceChildren(...drafts.map(exam => overviewExam(exam, "Draft")));
 }
 
 function showExamSchedule() {
@@ -240,6 +253,8 @@ function showExamSchedule() {
     (!selectedTeachers.size || exam.assigned_teacher_ids?.some(teacher => selectedTeachers.has(teacher))));
   const items = matches.map(exam => {
     const item = document.createElement("li");
+    item.id = "schedule-" + exam.id;
+    item.tabIndex = -1;
     const content = document.createElement("div");
     const title = document.createElement("strong");
     title.textContent = exam.title;
@@ -301,6 +316,7 @@ async function refreshRoster() {
   showExamOverview();
   showExamScheduleFilters();
   showExamSchedule();
+  showSectionExports();
   const sections = schoolSections(workspace.sections ?? []);
   const grades = [...new Set(sections.map(section => section.grade))];
   const legacy = (workspace.exams ?? []).filter(exam => !exam.term && exam.state !== "draft")
@@ -361,6 +377,69 @@ async function refreshRoster() {
   showRoster();
 }
 
+function updateExportClasses() {
+  const select = sectionExport.elements.section;
+  const choice = select.value;
+  const exam = workspace.exams?.find(entry => entry.id === sectionExport.elements.exam.value);
+  const options = (workspace.sections ?? []).filter(entry => exam?.section_ids?.includes(entry.id))
+    .sort((a, b) => classLabel(a).localeCompare(classLabel(b), "en", { numeric: true }));
+  select.replaceChildren(new Option("Choose a class", ""), ...options.map(entry => new Option(classLabel(entry), entry.id)));
+  if (options.some(entry => entry.id === choice)) select.value = choice;
+  else if (options.length === 1) select.value = options[0].id;
+  sectionExport.querySelector("button").disabled = !select.value;
+}
+
+function showSectionExports() {
+  sectionExport.hidden = !["results", "archive"].includes(selectedView);
+  if (sectionExport.hidden) return;
+  const inArchive = selectedView === "archive";
+  const exams = (workspace.exams ?? []).filter(exam => exam.state !== "draft" && exam.section_ids?.length &&
+    (!inArchive || exam.state === "closed" || Date.parse(exam.closes_at) <= Date.now()));
+  const control = sectionExport.elements.exam;
+  const previous = control.value;
+  control.replaceChildren(new Option("Choose an exam", ""), ...exams.map(exam =>
+    new Option([exam.title, exam.subject, schoolYearLabel(exam.year_label)].join(" · "), exam.id)));
+  if (exams.some(exam => exam.id === previous)) control.value = previous;
+  else if (exams.length === 1) control.value = exams[0].id;
+  updateExportClasses();
+}
+
+sectionExport.elements.exam.addEventListener("change", updateExportClasses);
+sectionExport.elements.section.addEventListener("change", () => {
+  sectionExport.querySelector("button").disabled = !sectionExport.elements.section.value;
+});
+
+sectionExport.addEventListener("submit", async event => {
+  event.preventDefault();
+  const { exam, section } = sectionExport.elements;
+  const trigger = event.submitter;
+  const feedback = document.querySelector("#class-export-status");
+  trigger.disabled = true;
+  feedback.textContent = "";
+  const className = section.selectedOptions[0].textContent;
+  try {
+    const data = await action({ action: "section_results", exam: exam.value, section: section.value });
+    const { resultsHeaders, writeResultsXlsx } = await import("/vendor/admin-tools.js");
+    const results = data.map(row => ({
+      ...row, "Submission time": row["Submission time"] ? schoolTime.format(new Date(row["Submission time"])) : "",
+    }));
+    const workbook = new Blob([writeResultsXlsx(resultsHeaders, results)], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    const url = URL.createObjectURL(workbook);
+    const download = document.createElement("a");
+    download.href = url;
+    download.download = "uips-" + className.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-results.xlsx";
+    download.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    feedback.textContent = "Class results downloaded.";
+  } catch (error) {
+    feedback.textContent = error.message;
+  } finally {
+    trigger.disabled = !section.value;
+  }
+});
+
 function showClasses() {
   const panel = document.querySelector("#my-classes");
   if (selectedView !== "classes") { panel.hidden = true; return; }
@@ -396,6 +475,7 @@ function navigate(view, views, { focus = true } = {}) {
   rosterPanel.hidden = view === "roster" || view === "classes" || (adminSection && !["results", "archive"].includes(view));
   document.querySelector("#exam-roster-summary").hidden = view !== "roster";
   showClasses();
+  showSectionExports();
   overview.hidden = view !== "overview";
   document.querySelector("#exam-overview").hidden = view !== "overview";
   showExamOverview();
@@ -468,7 +548,6 @@ async function openMark(id) {
     player.hidden = !detail.audio;
     document.querySelector("#refresh-audio").hidden = !detail.audio;
     document.querySelector("#deleted-audio").hidden = !detail.retention?.deletedAt;
-    deleteAudio.hidden = staff.role !== "administrator" || !detail.retention?.canDelete;
     if (detail.audio) player.src = detail.audio;
     markForm.elements.mark.max = detail.maxMark;
     markForm.elements.mark.value = detail.mark ?? "";
@@ -556,20 +635,6 @@ document.querySelector("#refresh-audio").addEventListener("click", () => {
 });
 player.addEventListener("error", () => {
   if (detail && !player.hidden) markStatus.textContent = "Audio could not load. Select Refresh Audio before marking.";
-});
-deleteAudio.addEventListener("click", async () => {
-  if (staff?.role !== "administrator" || !detail?.retention?.canDelete ||
-      !confirm("Permanently delete this audio recording? The submission record and marks will be kept.")) return;
-  deleteAudio.disabled = true;
-  try {
-    await action({ action: "delete_audio", id: detail.id });
-    await openMark(detail.id);
-    markStatus.textContent = "Recording deleted. Marks and submission history are preserved.";
-  } catch (error) {
-    markStatus.textContent = error.message;
-  } finally {
-    deleteAudio.disabled = false;
-  }
 });
 document.querySelector("#next").addEventListener("click", () => {
   const visible = filteredRows();

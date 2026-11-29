@@ -240,6 +240,7 @@ function upload(url) {
 }
 
 async function sendRecording() {
+  if (!recording || recordingControls.dataset.state === "uploading") return;
   recordingControls.dataset.state = "uploading";
   retry.hidden = true;
   progress.hidden = false;
@@ -248,10 +249,13 @@ async function sendRecording() {
   try {
     let result = await post("upload", { session });
     if (!result.submittedAt) {
-      const response = await upload(result.uploadUrl);
-      if (response >= 500 || response === 0) throw new Error("Upload interrupted.");
+      if (!result.uploaded) {
+        const response = await upload(result.uploadUrl);
+        if (response >= 500 || response === 0) throw new Error("Upload interrupted.");
+      }
       result = await post("finish", { session });
     }
+    if (!result.submittedAt) throw new Error("The submission could not be confirmed.");
     recording = undefined;
     window.removeEventListener("beforeunload", warnBeforeLeaving);
     try { sessionStorage.removeItem(sessionKey); } catch { /* The submission receipt is saved remotely. */ }

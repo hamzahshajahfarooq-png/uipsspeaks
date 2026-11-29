@@ -111,6 +111,12 @@ begin
     if outcome->>'mark' is null or outcome->>'finalizedAt' is not null then raise exception 'Draft failed'; end if;
     if public.uips_save_rubric_mark(first_attempt,null,'Fictional final',true,'[9,8]')->>'finalizedAt' is null
     then raise exception 'Mark finalization failed'; end if;
+    outcome:=public.uips_section_results(e,a);
+    if jsonb_array_length(outcome)<>1 or outcome->0->>'Name' is distinct from 'Student A'
+       or (outcome->0->>'Mark')::numeric is distinct from 17::numeric
+       or public.uips_section_results(e,b)->>'error' is distinct from 'forbidden'
+       or public.uips_section_results(arabic_exam,a)->>'error' is distinct from 'forbidden'
+    then raise exception 'Class export scope or finalized mark failed'; end if;
     if public.uips_open_retake(first_attempt)->>'error' is distinct from 'forbidden'
     then raise exception 'Teacher retake should be disabled'; end if;
 
@@ -149,17 +155,11 @@ begin
        or public.uips_attempt_detail(first_attempt) is null
        or jsonb_array_length(public.uips_admin('export',jsonb_build_object('id',e))) <> 2
     then raise exception 'Archive or close failed'; end if;
-    update uips.exams set opens_at=now()-interval '7 days',closes_at=now()-interval '3 days' where id=e;
-    if public.uips_retention('request',jsonb_build_object('id',first_attempt))->>'error' is distinct from 'retention'
-    then raise exception 'Deletion was allowed without a school policy'; end if;
-    perform public.uips_retention('configure','{"days":2,"reference":"Fictional trial policy","approved":true}');
-    outcome := public.uips_retention('request',jsonb_build_object('id',first_attempt));
-    if outcome->>'path' is null then raise exception 'Retention approval did not authorize an eligible file'; end if;
-    outcome := public.uips_retention('complete',jsonb_build_object('id',first_attempt));
-    if outcome->>'deleted' is distinct from 'true' then raise exception 'Retention completion failed'; end if;
-    if public.uips_audio_state(first_attempt)->>'deletedAt' is null
-       or not exists (select from uips.marks where attempt_id=first_attempt and mark=17)
-    then raise exception 'Audited retention deletion did not preserve the mark'; end if;
+    if has_function_privilege('authenticated','public.uips_retention(text,jsonb)','EXECUTE')
+       or to_regprocedure('public.uips_request_recording_delete(uuid)') is not null
+       or public.uips_audio_state(first_attempt)->>'deletedAt' is not null
+       or not exists(select from uips.marks where attempt_id=first_attempt and mark=17)
+    then raise exception 'Recording protection or historical mark check failed'; end if;
 
     perform set_config('request.jwt.claim.sub',teacher_b::text,true);
     if public.uips_remove_teacher_assignment('FICTION-A',y,a,'English')->>'error' is distinct from 'forbidden'

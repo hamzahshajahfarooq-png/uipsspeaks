@@ -71,6 +71,12 @@
           <div class="workspace-panel-heading">
             <div><h2>Student recordings</h2><p id="totals" role="status"></p></div>
           </div>
+          <form id="section-results-export" hidden>
+            <label>Exam for export<select name="exam" required></select></label>
+            <label>Class for export<select name="section" required></select></label>
+            <button class="primary" type="submit">Download Class Results (.xlsx)</button>
+            <p id="class-export-status" role="status"></p>
+          </form>
           <div id="filters" class="filters"></div>
           <section id="grade-submission-summary" hidden>
             <h3>Submission progress by grade</h3>
@@ -100,7 +106,6 @@
             <button class="primary" name="submit" value="final">Finalize Mark</button>
             <button class="secondary" type="button" id="next">Next Unmarked</button>
             <button class="secondary" type="button" id="retake" hidden>Open Retake</button>
-            <button class="secondary" type="button" id="delete-audio" hidden>Delete Recording</button>
           </div>
         </form>
         <p id="mark-status" role="status"></p>

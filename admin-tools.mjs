@@ -3,6 +3,11 @@ import { strToU8, zipSync } from "fflate";
 export { readSheet as readXlsx } from "read-excel-file/browser";
 export const qrImage = (value, options) => QRCode.toDataURL(value, options);
 
+export const resultsHeaders = [
+  "Student ID", "Name", "Grade", "Section", "Exam", "Subject", "Submission status", "Submission time",
+  "Duration (seconds)", "Mark", "Maximum mark", "Marking teacher",
+];
+
 export function writeResultsXlsx(headers, rows) {
   const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
   const document = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";

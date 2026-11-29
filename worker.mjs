@@ -168,8 +168,8 @@ async function staffApi(request, env, pathname) {
       });
     } else if (input?.action === "retake" && uuid.test(input.id ?? "")) {
       result = await call("open_retake", { p_attempt: input.id });
-    } else if (input?.action === "delete_audio" && uuid.test(input.id ?? "")) {
-      result = await deleteAudio(env, call, input.id);
+    } else if (input?.action === "section_results" && uuid.test(input.exam ?? "") && uuid.test(input.section ?? "")) {
+      result = await call("section_results", { p_exam: input.exam, p_section: input.section });
     } else if (input?.action === "admin" && typeof input.operation === "string") {
       if (input.operation === "teacher_accounts") result = await call("teacher_accounts");
       else if (input.operation === "generate_teacher_cards") result = await generateTeacherCards(env, call, input.data, request.url);
@@ -182,11 +182,6 @@ async function staffApi(request, env, pathname) {
         p_teacher: input.data?.teacherId, p_year: input.data?.yearId,
         p_section: input.data?.sectionId, p_subject: input.data?.subject,
       });
-      else if (["get_retention", "configure_retention"].includes(input.operation)) {
-        result = await call("retention", {
-          p_action: input.operation === "get_retention" ? "get" : "configure", p_data: input.data ?? {},
-        });
-      }
       else result = await call("admin", { p_action: input.operation, p_data: input.data ?? {} });
     }
     if (!result || result.error === "forbidden") return json({ error: "You do not have access to this item." }, 403);
@@ -208,7 +203,6 @@ async function staffApi(request, env, pathname) {
       schedule_dates: "Edit the draft and enter opening and closing times before scheduling.",
       exam_no_students: "No students are enrolled for the selected year and sections.",
       account: "This email may already have a Supabase account. Ask the portal administrator to verify the account before linking it.",
-      retention: "This recording is not eligible for deletion under the school’s retention policy.",
       retake_closed: "A retake can only be opened while the exam is open.",
     };
     return result.error ? json({ error: errors[result.error] ?? "This action could not be completed." },
@@ -341,18 +335,6 @@ function storage(env, path, options = {}) {
   });
 }
 
-async function deleteAudio(env, call, id) {
-  const request = await call("request_recording_delete", { p_attempt: id });
-  if (!request?.path) return request;
-  const removed = await storage(env, bucket, {
-    method: "DELETE",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ prefixes: [request.path] }),
-  });
-  if (!removed.ok) return { error: "invalid" };
-  return call("retention", { p_action: "complete", p_data: { id } });
-}
-
 function receipt(attempt) {
   const { name, title, section, submittedAt } = attempt;
   return json({ name, title, section, submittedAt });
@@ -370,7 +352,11 @@ async function recordingApi(env, rpc, key, pathname, input) {
   }
 
   if (pathname === "/api/exam/upload") {
-    const signed = await storage(env, `upload/sign/${bucket}/${attempt.path}`, { method: "POST" });
+    const existing = await storage(env, `${bucket}/${attempt.path}`, { method: "HEAD" });
+    if (existing.ok) return json({ uploaded: true });
+    const signed = await storage(env, `upload/sign/${bucket}/${attempt.path}`, {
+      method: "POST", headers: { "x-upsert": "false" },
+    });
     if (!signed.ok) return json({ error: "Upload access is unavailable. Try again." }, 503);
     const result = await signed.json();
     const destination = new URL(`/storage/v1/object/upload/sign/${bucket}/${attempt.path}`, env.SUPABASE_URL);

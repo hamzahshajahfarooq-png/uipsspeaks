@@ -1,4 +1,4 @@
-import { qrImage, writeResultsXlsx } from "/vendor/admin-tools.js";
+import { qrImage, resultsHeaders, writeResultsXlsx } from "/vendor/admin-tools.js";
 import { mountTeacherCards } from "/teacher-cards.js";
 import { schoolSections, classLabel, termLabels } from "/workspace.js";
 import { englishStudentName } from "/student-name.js";
@@ -130,14 +130,6 @@ export async function mountAdmin(container, action, refreshRoster) {
     <section data-admin-view="results" hidden><ul id="current-results"></ul></section>
     <section data-admin-view="archive" hidden>
       <ul id="archive"></ul>
-      <h2>Recording Retention</h2>
-      <p id="retention-summary">No school retention policy is configured.</p>
-      <form id="retention-form" method="post">
-        <label>Days to keep audio after exam closing<input type="number" name="days" min="1" max="3650" required></label>
-        <label>School policy reference<input name="reference" maxlength="200" required></label>
-        <label class="check"><input type="checkbox" name="approved" required> The school has approved this policy.</label>
-        <button class="secondary">Save Retention Policy</button>
-      </form>
     </section>
     <section id="qr-print" hidden></section>
   `;
@@ -274,15 +266,11 @@ export async function mountAdmin(container, action, refreshRoster) {
     const rows = await op("export", { id: exam.id });
     if (!rows) return;
     const results = rows.map((row) => ({ ...row, "Submission time": stamp(row["Submission time"]) }));
-    const headers = [
-      "Student ID", "Name", "Grade", "Section", "Exam", "Subject", "Submission status", "Submission time",
-      "Duration (seconds)", "Mark", "Maximum mark", "Marking teacher",
-    ];
     if (format === "xlsx") {
-      saveDownload("uips-exam-results.xlsx", new Blob([writeResultsXlsx(headers, results)], {
+      saveDownload("uips-exam-results.xlsx", new Blob([writeResultsXlsx(resultsHeaders, results)], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       }));
-    } else saveCsv("uips-exam-results.csv", results, headers);
+    } else saveCsv("uips-exam-results.csv", results, resultsHeaders);
   }
 
   async function deleteDraft(exam, notify = report) {
@@ -427,22 +415,6 @@ export async function mountAdmin(container, action, refreshRoster) {
 
   get("grade-year").addEventListener("change", showGrades);
   get("exam-admin-year").addEventListener("change", filterExamList);
-  async function showRetention() {
-    const policy = await op("get_retention");
-    if (!policy?.keep_days) return;
-    get("retention-summary").textContent = `${policy.keep_days} days · ${policy.reference}`;
-    get("retention-form").elements.days.value = policy.keep_days;
-    get("retention-form").elements.reference.value = policy.reference;
-  }
-  get("retention-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const fields = event.currentTarget.elements;
-    const data = { days: fields.days.valueAsNumber, reference: fields.reference.value, approved: fields.approved.checked };
-    if (await op("configure_retention", data, "School retention policy saved.")) {
-      fields.approved.checked = false;
-      await showRetention();
-    }
-  });
   get("rubric-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -521,7 +493,6 @@ export async function mountAdmin(container, action, refreshRoster) {
       get("qr-print").hidden = true;
     }
     report("");
-    if (view === "archive") void showRetention();
   }
   return { showView, deleteDraft };
 }

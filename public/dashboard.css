@@ -57,6 +57,16 @@
 .staff-shell > #status { max-width: 31rem; margin-inline: auto; color: #524518; }
 .staff-body #exam-schedule li { display: block; }
 .staff-body #exam-schedule p { color: var(--workspace-muted); margin: .2rem 0 0; }
+.overview-exam-details { width: 100%; }
+.overview-exam-details summary { cursor: pointer; }
+.overview-exam-details summary span { display: block; color: var(--workspace-muted); margin-block-start: .15rem; }
+.overview-exam-details p { margin: .55rem 0; }
+.overview-exam-details button + button { margin-inline-start: .6rem; }
+#section-results-export { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem 1rem; margin-block: 1rem; }
+#section-results-export label { min-width: 0; }
+#section-results-export select { width: 100%; }
+#section-results-export button { justify-self: start; }
+#class-export-status { margin: 0; align-self: center; color: var(--workspace-muted); }
 .exam-schedule-filters { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 20rem); gap: .35rem .85rem; align-items: start; margin-block-end: 1rem; }
 .exam-schedule-filters > label { grid-column: 1; font-weight: 680; }
 .exam-schedule-filters > select { grid-column: 1; width: 100%; }
@@ -72,6 +82,7 @@
 @media (max-width: 33rem) {
   .exam-schedule-filters { grid-template-columns: 1fr; }
   #exam-schedule-teachers { grid-column: 1; grid-row: auto; }
+  #section-results-export { grid-template-columns: 1fr; }
 }
 .workspace-active .staff-shell > #status { max-width: none; }
 

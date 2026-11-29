@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { strFromU8, unzipSync } from "fflate";
 import { chromium } from "playwright-core";
 
 const origin = process.env.UIPS_TEST_ORIGIN ?? "http://127.0.0.1:8787";
@@ -26,12 +28,12 @@ try {
       id: exam, title: "Fictional QR exam", subject: "English", state: "scheduled",
       opens_at: new Date(Date.now() - 60000).toISOString(),
       closes_at: new Date(Date.now() + 60000).toISOString(), sections: [section], grades: ["Grade 1"],
-      assigned_teacher_ids: ["T03"], academic_year_id: "year-fixture",
+      assigned_teacher_ids: ["T03"], academic_year_id: "year-fixture", section_ids: [section],
     }, {
       id: "future", title: "Fictional Arabic exam", subject: "Arabic", state: "scheduled", term: 1,
       opens_at: new Date(Date.now() + 60000).toISOString(),
       closes_at: new Date(Date.now() + 120000).toISOString(), sections: [section],
-      grades: ["Grade 1"], academic_year_id: "year-fixture",
+      grades: ["Grade 1"], academic_year_id: "year-fixture", section_ids: [section],
     }, {
       id: "draft", title: "Fictional draft exam", subject: "English", state: "draft", term: 2,
       opens_at: null, closes_at: null, sections: ["another-section"], grades: ["Grade 2"], academic_year_id: "year-fixture",
@@ -52,6 +54,11 @@ try {
     ];
     if (endpoint === "catalog") payload = { ...catalog, exams: catalog.exams.map(entry => ({ ...entry, year_label: catalog.years[0].label })) };
     if (operation?.operation === "catalog") payload = catalog;
+    if (operation?.action === "section_results") {
+      assert.equal(operation.exam, exam);
+      assert.equal(operation.section, section);
+      payload = [{ "Student ID": "001", Name: "Fictional Student", Grade: "Grade 1", Section: "Section A", Mark: 4 }];
+    }
     if (operation?.operation === "section_links") payload = [{ section, link: "fictional-section-link" }];
     if (operation?.operation === "delete_draft") catalog.exams = catalog.exams.filter(exam => exam.id !== operation.data.id);
     if (operation?.operation === "teacher_accounts") payload = [
@@ -77,6 +84,11 @@ try {
   await page.locator("#upcoming-exams li").filter({ hasText: /English.*Open.*Dubai time/ }).waitFor();
   await page.locator("#upcoming-exams li").filter({ hasText: /Arabic.*Upcoming.*Dubai time/ }).waitFor();
   await page.locator("#draft-exams").getByText("Fictional draft exam").waitFor();
+  const overview = page.locator("#upcoming-exams li").filter({hasText: "Fictional QR exam"});
+  await overview.locator("summary").click();
+  await overview.getByText("1 grade · Grade 1").waitFor();
+  await overview.getByRole("button", {name: "View in Exam Roster"}).click();
+  assert(await page.locator("#schedule-" + exam).evaluate(node => node === document.activeElement));
   await page.getByRole("button", { name: "Exam Roster", exact: true }).click();
   await page.locator("#exam-schedule li").filter({ hasText: /Fictional draft exam.*Dates to be set.*Grade 2/ }).waitFor();
   assert.equal(await page.locator("#roster-panel").isVisible(), false);
@@ -89,6 +101,14 @@ try {
   await page.getByRole("checkbox", { name: "All Teachers" }).check();
   assert.equal(await page.locator("#exam-schedule li").count(), 3);
   await page.getByRole("button", { name: "Recordings & Results", exact: true }).click();
+  await page.locator('#section-results-export select[name="exam"]').selectOption(exam);
+  const excelDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download Class Results (.xlsx)" }).click();
+  const workbook = await excelDownload;
+  assert.equal(workbook.suggestedFilename(), "uips-1a-results.xlsx");
+  const sheet = strFromU8(unzipSync(await readFile(await workbook.path()))["xl/worksheets/sheet1.xml"]);
+  assert.match(sheet, /<c r="A2" t="inlineStr"><is><t xml:space="preserve">001<\/t>/);
+  assert.match(sheet, /<c r="J2"><v>4<\/v><\/c>/);
   await page.getByRole("table", { name: "Submission progress by grade" }).getByRole("row", {
     name: "Fictional QR exam Grade 1 2 1 1",
   }).waitFor();

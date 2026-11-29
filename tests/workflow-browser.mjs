@@ -42,6 +42,9 @@ try {
   await page.getByRole("button", { name: "Next Unmarked" }).click();
   await page.getByText("Fictional load failed.", { exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Finalize Mark" }).count(), 0);
+  await page.getByRole("button", { name: "Recordings & Results", exact: true }).click();
+  await page.getByRole("button", { name: "Open Recording" }).first().waitFor();
+  assert.equal(await page.getByRole("button", { name: "Delete Recording" }).count(), 0);
 
   const sessions = [];
   await page.route("**/api/exam/**", async (route) => {
