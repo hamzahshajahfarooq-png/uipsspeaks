@@ -1,9 +1,7 @@
-const form = document.querySelector("#exam-code");
+const form = document.querySelector("#choose-student");
 const status = document.querySelector("#exam-status");
 const details = document.querySelector("#student-details");
-const params = new URLSearchParams(location.search);
-const exam = params.get("exam");
-const section = params.get("section");
+const sectionLink = new URLSearchParams(location.hash.slice(1)).get("section");
 const mic = document.querySelector("#mic-check");
 const record = document.querySelector("#record");
 const submit = document.querySelector("#submit");
@@ -17,7 +15,7 @@ const waveform = document.querySelector("#recording-wave");
 const localTime = new Intl.DateTimeFormat("en-AE", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai",
 });
-let code;
+let student;
 let stream;
 let context;
 let capture;
@@ -33,9 +31,8 @@ function warnBeforeLeaving(event) {
   event.returnValue = "";
 }
 
-async function identifySession(accessCode) {
-  const normalized = accessCode.toUpperCase().replace(/[\s-]/g, "");
-  const material = new TextEncoder().encode(JSON.stringify([exam, section, normalized]));
+async function identifySession(rosterId) {
+  const material = new TextEncoder().encode(JSON.stringify([sectionLink, rosterId]));
   const digest = await crypto.subtle.digest("SHA-256", material);
   sessionKey = "uips-recording-" + Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   try {
@@ -59,22 +56,36 @@ async function post(path, body) {
   }));
 }
 
+let sectionInfo;
+
 async function loadExam() {
-  if (!exam && !section) return;
+  if (!sectionLink) {
+    status.textContent = "Scan your class QR code or open the exam link shared by your teacher.";
+    return;
+  }
+  status.textContent = "Opening your class exam…";
   try {
-    const query = new URLSearchParams({ exam: exam ?? "", section: section ?? "" });
-    const info = await read(await fetch(`/api/exam/info?${query}`));
-    document.querySelector("#exam-title").textContent = info.title;
-    document.querySelector("#exam-subject").textContent = info.subject;
-    document.querySelector("#exam-instructions").textContent = info.instructions;
-    if (info.state !== "open") {
-      status.textContent = info.state === "closed" ? "This exam has closed."
-        : `This exam opens on ${localTime.format(new Date(info.opensAt))} Dubai time.`;
-      form.hidden = true;
+    sectionInfo = await post("entry", { sectionLink });
+    document.querySelector("#exam-title").textContent = sectionInfo.title;
+    document.querySelector("#exam-subject").textContent = sectionInfo.subject;
+    document.querySelector("#exam-instructions").textContent = sectionInfo.instructions;
+    document.querySelector("#exam-class").textContent = sectionInfo.grade + " · " + sectionInfo.section;
+    if (sectionInfo.state !== "open") {
+      status.textContent = sectionInfo.state === "closed" ? "This exam has closed."
+        : sectionInfo.opensAt ? "This exam opens on " + localTime.format(new Date(sectionInfo.opensAt)) + " Dubai time."
+          : "Your teacher has not opened this exam yet.";
+      return;
     }
+    if (!sectionInfo.students.length) {
+      status.textContent = "There are no students on this section list. Ask your teacher to check the link.";
+      return;
+    }
+    form.elements.student.replaceChildren(new Option("Select your name", ""), ...sectionInfo.students.map(entry =>
+      new Option(entry.name, entry.id)));
+    form.hidden = false;
+    status.textContent = "";
   } catch (error) {
     status.textContent = error.message;
-    form.hidden = true;
   }
 }
 
@@ -84,37 +95,35 @@ document.querySelector("#confirm-details").addEventListener("click", () => {
   mic.focus();
 });
 
-document.querySelector("#change-code").addEventListener("click", () => {
-  code = undefined;
+document.querySelector("#change-student").addEventListener("click", () => {
+  student = undefined;
   session = undefined;
   details.hidden = true;
   form.hidden = false;
   status.textContent = "";
-  form.elements.code.focus();
+  form.elements.student.focus();
 });
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  details.hidden = true;
-  status.textContent = "Checking access code…";
-  const button = form.querySelector("button");
+  const choice = sectionInfo?.students.find(entry => entry.id === form.elements.student.value);
+  if (!choice) return;
+  const button = event.submitter;
   button.disabled = true;
   try {
-    code = form.elements.code.value;
-    const result = await post("code", { code, exam, section });
-    await identifySession(code);
-    form.reset();
+    await identifySession(choice.id);
+    student = choice;
     form.hidden = true;
-    document.querySelector("#student-name").textContent = result.name;
-    document.querySelector("#student-section").textContent = `${result.grade} · ${result.section}`;
-    document.querySelector("#student-exam").textContent = `${result.title} · ${result.subject}`;
+    document.querySelector("#student-name").textContent = student.name;
+    document.querySelector("#student-section").textContent = sectionInfo.grade + " · " + sectionInfo.section;
+    document.querySelector("#student-exam").textContent = sectionInfo.title + " · " + sectionInfo.subject;
     details.hidden = false;
     confirmation.querySelector("h2").focus();
     status.textContent = session
       ? "You can restart your recording before the deadline. Audio from the previous page is unavailable."
-      : "Access code confirmed.";
-  } catch (error) {
-    status.textContent = error.message;
+      : "";
+  } catch {
+    status.textContent = "Could not prepare your recording. Try again in an updated browser.";
   } finally {
     button.disabled = false;
   }
@@ -150,8 +159,7 @@ record.addEventListener("click", async () => {
     await context.resume();
     session ||= Array.from(crypto.getRandomValues(new Uint8Array(32)), (v) => v.toString(16).padStart(2, "0")).join("");
     try { sessionStorage.setItem(sessionKey, session); } catch { /* Keep the active session in memory. */ }
-    limits = await post("start", { code, exam, section, session });
-    code = undefined;
+    limits = await post("start", { sectionLink, student: student.id, session });
     const maximum = Math.min(limits.maxSeconds * 8000, Math.floor((limits.maxBytes - 44) / 2));
     if (maximum < limits.minSeconds * 8000) throw new Error("This exam's recording settings are invalid. Contact your teacher.");
     document.querySelector("#deadline").textContent = `Submit by ${localTime.format(new Date(limits.deadline))} Dubai time.`;
@@ -179,7 +187,7 @@ record.addEventListener("click", async () => {
     recordingControls.dataset.state = "recording";
     micStatus.textContent = "Recording…";
   } catch (error) {
-    record.disabled = !code;
+    record.disabled = Boolean(limits);
     micStatus.textContent = error.message;
   }
 });
@@ -262,4 +270,5 @@ async function sendRecording() {
 }
 
 retry.addEventListener("click", sendRecording);
+window.addEventListener("hashchange", () => location.reload());
 loadExam();

@@ -7,7 +7,7 @@ export const adminViews = {
   years: ["Academic Years", "Set up the years used to organize exams and enrollments."],
   grades: ["Grades & Sections", "Expand a grade to see its students by section."],
   teachers: ["Teachers", "Assign subjects and classes, and prepare staff access."],
-  exams: ["Exams", "Schedule exams, generate section QR codes, and issue private student codes."],
+  exams: ["Exams", "Schedule exams and generate one QR code and link per section."],
   results: ["Recordings & Results", "Access current exam results and export submission and marking data."],
   archive: ["Archive", "Find closed exams and export their results."],
 };
@@ -153,6 +153,7 @@ export async function mountAdmin(container, action, refreshRoster) {
   }));
   let catalog;
   let rubricExam;
+  let qrRequest = 0;
 
   function options(select, entries) {
     const old = select.value;
@@ -229,23 +230,29 @@ export async function mountAdmin(container, action, refreshRoster) {
   }
 
   async function qrLinks(exam) {
+    const request = ++qrRequest;
+    const links = await op("section_links", { id: exam.id });
+    if (!links || request !== qrRequest) return;
+    if (!links.length) { report("This exam has no participating sections."); return; }
     const print = get("qr-print");
     print.hidden = false;
     print.replaceChildren();
-    report(exam.state === "draft" ? "These section links will become available to students after you schedule the exam." : "");
+    report(exam.state === "draft" ? "These section links will become available to students after you schedule the exam."
+      : "Share each link only with its class.");
     try {
-      for (const id of exam.sections) {
-        const section = catalog.sections.find((entry) => entry.id === id);
+      const bySection = new Map(links.map(entry => [entry.section, entry.link]));
+      for (const section of schoolSections(catalog.sections.filter(entry => bySection.has(entry.id)))) {
         const origin = ["127.0.0.1", "localhost"].includes(location.hostname)
           ? location.origin : "https://uipsspeaks.online";
         const url = new URL("/exam", origin);
-        url.search = new URLSearchParams({ exam: exam.id, section: id });
+        url.hash = new URLSearchParams({ section: bySection.get(section.id) });
         const block = document.createElement("article");
         const title = document.createElement("h3");
         title.textContent = `${exam.title} · ${section.grade} · ${section.section}`;
         const img = document.createElement("img");
         img.alt = "QR code for " + title.textContent;
         img.src = await qrImage(url.href, { width: 240, margin: 2 });
+        if (request !== qrRequest || print.hidden) return;
         const link = document.createElement("a");
         link.href = url.href;
         link.textContent = "Open Exam Link";
@@ -382,14 +389,7 @@ export async function mountAdmin(container, action, refreshRoster) {
         if (await op(operation, { id: exam.id }, "Exam updated.")) { await render(); await refreshRoster(); }
       }));
       item.append(actionButton("Section Links and QR Codes", () => qrLinks(exam)));
-      if (exam.state !== "draft") {
-        item.append(actionButton("Generate Student Codes", async () => {
-          if (!confirm("Generate new private codes for this exam? Any previous codes for it will stop working.")) return;
-          const codes = await op("generate_codes", { id: exam.id }, "Codes downloaded. Give each student only their own code.");
-          if (codes) saveCsv("uips-private-exam-codes.csv", codes.map(({ name, number, grade, section, code }) =>
-            ({ name, number, grade, section, code })));
-        }));
-      } else {
+      if (exam.state === "draft") {
         item.append(actionButton("Delete Draft", () => deleteDraft(exam)));
         item.append(actionButton("Edit Draft", () => {
           const form = get("new-exam");
@@ -516,7 +516,10 @@ export async function mountAdmin(container, action, refreshRoster) {
   await render();
   function showView(view) {
     for (const panel of container.querySelectorAll("[data-admin-view]")) panel.hidden = panel.dataset.adminView !== view;
-    if (view !== "exams") get("qr-print").hidden = true;
+    if (view !== "exams") {
+      qrRequest += 1;
+      get("qr-print").hidden = true;
+    }
     report("");
     if (view === "archive") void showRetention();
   }

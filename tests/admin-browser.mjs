@@ -52,6 +52,7 @@ try {
     ];
     if (endpoint === "catalog") payload = { ...catalog, exams: catalog.exams.map(entry => ({ ...entry, year_label: catalog.years[0].label })) };
     if (operation?.operation === "catalog") payload = catalog;
+    if (operation?.operation === "section_links") payload = [{ section, link: "fictional-section-link" }];
     if (operation?.operation === "delete_draft") catalog.exams = catalog.exams.filter(exam => exam.id !== operation.data.id);
     if (operation?.operation === "teacher_accounts") payload = [
       { id: "T02", status: "No Login" },
@@ -138,8 +139,8 @@ try {
   await link.waitFor();
   const target = new URL(await link.getAttribute("href"));
   assert.equal(target.pathname, "/exam");
-  assert.equal(target.searchParams.get("exam"), exam);
-  assert.equal(target.searchParams.get("section"), section);
+  assert.equal(new URLSearchParams(target.hash.slice(1)).get("section"), "fictional-section-link");
+  assert.equal(target.search, "");
   const qr = page.getByRole("img", { name: /QR code for Fictional QR exam/ });
   assert.ok((await qr.getAttribute("src")).startsWith("data:image/png;"));
   await page.locator(".section-qr-address").getByText(target.href, { exact: true }).waitFor();

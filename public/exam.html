@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
   <title>Start Speaking Exam | UIPS Speaks</title>
   <link rel="stylesheet" href="/styles.css">
   <script src="/exam.js" defer></script>
@@ -13,13 +14,12 @@
     <h1 id="exam-title" dir="auto">Start Speaking Exam</h1>
     <p id="exam-subject"></p>
     <p id="exam-instructions" dir="auto"></p>
-    <form id="exam-code" method="post">
-      <label>Student access code
-        <input name="code" type="text" autocapitalize="characters" spellcheck="false"
-          autocomplete="off" maxlength="20" required>
+    <p id="exam-class"></p>
+    <form id="choose-student" method="post" hidden>
+      <label>Choose your name
+        <select name="student" required></select>
       </label>
-      <p class="access-help">Enter the 12-character code your teacher gave you.</p>
-      <button class="primary">Check Access Code</button>
+      <button class="primary">Continue</button>
     </form>
     <p id="exam-status" role="status"></p>
     <section id="student-details" hidden>
@@ -30,7 +30,7 @@
           <div><dt>Class</dt><dd id="student-section" dir="auto"></dd></div>
           <div><dt>Exam</dt><dd id="student-exam" dir="auto"></dd></div>
         </dl>
-        <div class="actions"><button class="primary" id="confirm-details" type="button">Yes, that’s me</button><button class="secondary" id="change-code" type="button">Use another code</button></div>
+        <div class="actions"><button class="primary" id="confirm-details" type="button">Yes, that’s me</button><button class="secondary" id="change-student" type="button">Choose another name</button></div>
       </div>
       <section id="recording-controls" hidden>
         <p>Use the topic your teacher gives you in class.</p>

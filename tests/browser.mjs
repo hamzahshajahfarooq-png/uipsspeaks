@@ -13,11 +13,9 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, permissions: ["microphone"] });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  const exam = "2f747407-db83-4f7e-aa25-cdd7216c7795";
-  const section = "530474ff-8aa8-4edb-a513-c7f2c9d4ba70";
   const fixtures = {
-    info: { title: "Fictional Speaking Exam", subject: "Arabic", instructions: "اقرأ النص بصوت واضح", state: "open" },
-    code: { name: "Fictional Student", grade: "Grade 1", section: "Section A", title: "Fictional Speaking Exam", subject: "Arabic" },
+    entry: { title: "Fictional Speaking Exam", subject: "Arabic", instructions: "اقرأ النص بصوت واضح", state: "open",
+      grade: "Grade 1", section: "Section A", students: [{ id: "test-student-a", name: "Fictional Student" }] },
     start: {
       maxBytes: 6_000_000, minSeconds: minimum, maxSeconds: seconds, prompt: "تحدث عن مدرستك",
       deadline: new Date(Date.now() + 600_000).toISOString(),
@@ -29,6 +27,10 @@ try {
   let requests = 0;
   await page.route("**/api/exam/**", async (route) => {
     const endpoint = new URL(route.request().url()).pathname.split("/").pop();
+    if (endpoint === "start") {
+      assert.equal(route.request().postDataJSON().student, "test-student-a");
+      assert.equal(route.request().postDataJSON().sectionLink, "fictional-class-link");
+    }
     await route.fulfill({ json: fixtures[endpoint] });
   });
   await page.route("**/fictional-upload", async (route) => {
@@ -47,13 +49,13 @@ try {
   }
   await page.getByRole("link", { name: /Teacher Access/ }).click();
   await page.getByRole("heading", { name: "Teacher Sign In" }).waitFor();
-  await page.goto(`${origin}/exam?exam=${exam}&section=${section}`);
-  await page.getByRole("heading", { name: fixtures.info.title }).waitFor();
+  await page.goto(`${origin}/exam#section=fictional-class-link`);
+  await page.getByRole("heading", { name: fixtures.entry.title }).waitFor();
   assert.equal(await page.locator("#exam-instructions").evaluate((node) => getComputedStyle(node).direction), "rtl");
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Mobile viewport has horizontal overflow");
-  await page.getByRole("textbox", { name: "Student access code" }).fill("ABCDEFGHIJK2");
-  await page.getByRole("button", { name: "Check Access Code" }).click();
-  await page.getByText("Fictional Student", { exact: true }).waitFor();
+  await page.getByRole("combobox", { name: "Choose your name" }).selectOption("test-student-a");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.locator("#student-name").getByText("Fictional Student", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Yes, that’s me" }).click();
   await page.getByRole("button", { name: "Check Microphone" }).click();
   await page.getByRole("button", { name: "Record", exact: true }).click({ timeout: 15000 });

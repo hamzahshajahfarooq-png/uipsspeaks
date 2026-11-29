@@ -57,6 +57,12 @@ begin
     select id into student_a from uips.exam_roster where exam_id=e and section_id=a;
     select id into student_b from uips.exam_roster where exam_id=e and section_id=b;
     if student_a is null or student_b is null then raise exception 'Expected both section rosters'; end if;
+    if public.uips_section_exam_entry(e,a)->'students' is distinct from
+       jsonb_build_array(jsonb_build_object('id',student_a,'name','Student A'))
+       or public.uips_section_exam_entry(e,b)->'students' is distinct from
+       jsonb_build_array(jsonb_build_object('id',student_b,'name','Student B'))
+       or has_function_privilege('anon','public.uips_section_exam_entry(uuid,uuid)','EXECUTE')
+    then raise exception 'Section entry returned the wrong roster or allowed anonymous access'; end if;
     perform public.uips_admin('issue_codes',jsonb_build_object('id',e,'codes',jsonb_build_array(
         jsonb_build_object('id',student_a,'hash',encode(code_a,'hex')),
         jsonb_build_object('id',student_b,'hash',encode(code_b,'hex')))));
@@ -66,8 +72,10 @@ begin
        public.uips_check_code(session_a,'fictional',null,null)->>'error' is distinct from 'invalid'
     then raise exception 'Exam link or code validation failed'; end if;
 
-    started := public.uips_start_attempt(code_a,e,a,session_a);
-    if started->>'path' is null or public.uips_start_attempt(code_a,e,a,session_a)->>'path' is distinct from started->>'path'
+    if public.uips_start_section_attempt(student_b,e,a,session_a)->>'error' is distinct from 'invalid'
+    then raise exception 'A section accepted a student from the wrong roster'; end if;
+    started := public.uips_start_section_attempt(student_a,e,a,session_a);
+    if started->>'path' is null or public.uips_start_section_attempt(student_a,e,a,session_a)->>'path' is distinct from started->>'path'
     then raise exception 'Recording start was not idempotent'; end if;
     update uips.attempts set started_at=now()-interval '130 seconds' where roster_id=student_a;
     if public.uips_finish_attempt(session_a,started->>'path',1600044,100000)->>'error' is distinct from 'recording'
@@ -128,6 +136,9 @@ begin
        is distinct from 'true'
     then raise exception 'Open exam could not accept another retake'; end if;
     perform public.uips_admin('close_exam',jsonb_build_object('id',e));
+    if public.uips_section_exam_entry(e,a)->'students' is distinct from '[]'::jsonb
+       or public.uips_start_section_attempt(student_b,e,b,session_a)->>'error' is distinct from 'closed'
+    then raise exception 'A closed section listed students or allowed a new attempt'; end if;
     if public.uips_open_retake((select id from uips.attempts where roster_id=student_a and official))->>'error'
        is distinct from 'retake_closed'
     then raise exception 'Closed exam accepted a new retake'; end if;

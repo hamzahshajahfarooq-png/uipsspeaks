@@ -99,7 +99,7 @@ fieldset { border: 1px solid #d1dfe9; border-radius: .65rem; margin: 0 0 1rem; }
 #exam-instructions, #speaking-prompt { white-space: pre-wrap; }
 .timer { font-size: clamp(3rem, 14vw, 5rem); line-height: 1; margin-block: 1rem; font-variant-numeric: tabular-nums; }
 .exam-portal { inline-size: min(100%, 34rem); padding: clamp(1.15rem, 5vw, 2.75rem); background: #fcfcfa; }
-.exam-portal input[name="code"] { letter-spacing: .115em; text-transform: uppercase; font-variant-numeric: tabular-nums; font-weight: 700; }
+.exam-portal select[name="student"] { inline-size: 100%; }
 .access-help { color: #4b5f72; font-size: .9rem; }
 .student-confirmation { margin-block: 1rem; border: 1px solid #dce5eb; background: #fff; border-radius: 1rem; padding-inline: 1rem; }
 .student-confirmation div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; padding-block: .85rem; border-block-end: 1px solid #dce5eb; }

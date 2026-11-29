@@ -173,7 +173,7 @@ async function staffApi(request, env, pathname) {
     } else if (input?.action === "admin" && typeof input.operation === "string") {
       if (input.operation === "teacher_accounts") result = await call("teacher_accounts");
       else if (input.operation === "generate_teacher_cards") result = await generateTeacherCards(env, call, input.data, request.url);
-      else if (input.operation === "generate_codes") result = await generateCodes(env, call, input.data);
+      else if (input.operation === "section_links") result = await generateSectionLinks(env, call, input.data?.id);
       else if (input.operation === "delete_draft") result = await call("delete_draft", { p_exam: input.data?.id });
       else if (input.operation === "configure_rubric") result = await call("configure_rubric", {
         p_exam: input.data?.id, p_rubric: input.data?.rubric,
@@ -305,22 +305,30 @@ async function codeDigest(key, value) {
   return hex(signature);
 }
 
-async function generateCodes(env, call, data) {
-  const students = await call("admin", { p_action: "code_targets", p_data: { id: data?.id } });
-  if (!Array.isArray(students)) return students;
-  if (!students.length || !env.STUDENT_CODE_HMAC_KEY) return { error: "invalid" };
-  const key = await crypto.subtle.importKey("raw", encoder.encode(env.STUDENT_CODE_HMAC_KEY),
-    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const codes = await Promise.all(students.map(async (student) => {
-    const code = Array.from(crypto.getRandomValues(new Uint8Array(12)), (v) => alphabet[v & 31]).join("");
-    const hash = await codeDigest(key, `student-code:${code}`);
-    return { ...student, code, hash };
+function sectionSigningKey(env) {
+  return crypto.subtle.importKey("raw", encoder.encode(env.STUDENT_CODE_HMAC_KEY),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+
+async function generateSectionLinks(env, call, exam) {
+  if (!uuid.test(exam ?? "") || !env.STUDENT_CODE_HMAC_KEY) return { error: "invalid" };
+  const sections = await call("exam_section_links", { p_exam: exam });
+  if (!Array.isArray(sections)) return sections;
+  const key = await sectionSigningKey(env);
+  return Promise.all(sections.map(async (section) => {
+    const scope = exam + "." + section;
+    const signature = await codeDigest(key, "section-link:v1:" + scope);
+    return { section, link: scope + "." + signature };
   }));
-  const issued = await call("admin", {
-    p_action: "issue_codes", p_data: { id: data.id, codes: codes.map(({ id, hash }) => ({ id, hash })) },
-  });
-  return issued?.ok ? codes.map(({ hash, ...entry }) => entry) : issued;
+}
+
+async function verifySectionLink(key, link) {
+  if (typeof link !== "string" || link.length !== 138) return null;
+  const [exam, section, signature] = link.split(".");
+  if (!uuid.test(exam ?? "") || !uuid.test(section ?? "") || !attemptSecret.test(signature ?? "")) return null;
+  const bytes = Uint8Array.from(signature.match(/.{2}/g), pair => parseInt(pair, 16));
+  const valid = await crypto.subtle.verify("HMAC", key, bytes, encoder.encode("section-link:v1:" + exam + "." + section));
+  return valid ? { p_exam: exam, p_section: section } : null;
 }
 
 function storage(env, path, options = {}) {
@@ -405,73 +413,48 @@ async function studentApi(request, env, url) {
   if (!env.SUPABASE_SERVER_KEY || !env.STUDENT_CODE_HMAC_KEY) {
     return json({ error: "Exam access is temporarily unavailable." }, 503);
   }
-  const rpc = (name, body) => supabase(env, `/rest/v1/rpc/uips_${name}`, {
+  if (request.method !== "POST") return json({ error: "This endpoint was not found." }, 404);
+  if (request.headers.get("Origin") !== url.origin) return json({ error: "Use the exam portal." }, 403);
+  const rpc = (name, body) => supabase(env, "/rest/v1/rpc/uips_" + name, {
     body, apikey: env.SUPABASE_SERVER_KEY,
     token: env.SUPABASE_SERVER_KEY.startsWith("eyJ") ? env.SUPABASE_SERVER_KEY : undefined,
   });
-  if (url.pathname === "/api/exam/info" && request.method === "GET") {
-    const exam = url.searchParams.get("exam") ?? "";
-    const section = url.searchParams.get("section") ?? "";
-    if (!uuid.test(exam) || !uuid.test(section)) return json({ error: "This exam link is invalid." }, 400);
-    const result = await rpc("exam_info", { p_exam: exam, p_section: section });
-    if (!result.ok) return json({ error: "Exam access is temporarily unavailable." }, 503);
-    const info = await result.json();
-    return info ? json(info) : json({ error: "This exam link is unavailable." }, 404);
+  const input = await readJson(request);
+  const key = await sectionSigningKey(env);
+  if (["/api/exam/upload", "/api/exam/finish"].includes(url.pathname)) {
+    return recordingApi(env, rpc, key, url.pathname, input);
   }
-  if (request.method === "POST") {
-    if (request.headers.get("Origin") !== url.origin) return json({ error: "Use the exam portal." }, 403);
-    const input = await readJson(request);
-    const key = await crypto.subtle.importKey("raw", encoder.encode(env.STUDENT_CODE_HMAC_KEY),
-      { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-    if (["/api/exam/upload", "/api/exam/finish"].includes(url.pathname)) {
-      return recordingApi(env, rpc, key, url.pathname, input);
-    }
-    if (!["/api/exam/code", "/api/exam/start"].includes(url.pathname)) {
-      return json({ error: "This endpoint was not found." }, 404);
-    }
-    const exam = input?.exam || null;
-    const section = input?.section || null;
-    const code = typeof input?.code === "string" ? input.code.replace(/[\s-]/g, "").toUpperCase() : "";
-    if (!/^[A-Z2-9]{12}$/.test(code) || Boolean(exam) !== Boolean(section) ||
-        (exam && (!uuid.test(exam) || !uuid.test(section)))) {
-      return json({ error: "Enter the 12-character code issued by your school." }, 400);
-    }
-    const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
-    const [codeHash, clientHash] = await Promise.all([
-      codeDigest(key, `student-code:${code}`),
-      codeDigest(key, `rate-limit:${ip}`),
-    ]);
-    const result = await rpc("check_code", {
-      p_code: `\\x${codeHash}`, p_client: clientHash, p_exam: exam, p_section: section,
-    });
-    if (!result.ok) return json({ error: "Exam access is temporarily unavailable." }, 503);
-    const check = await result.json();
+  if (!["/api/exam/entry", "/api/exam/start"].includes(url.pathname)) {
+    return json({ error: "This endpoint was not found." }, 404);
+  }
+  const scope = await verifySectionLink(key, input?.sectionLink);
+  if (!scope) return json({ error: "Open the section link shared by your teacher." }, 400);
+  if (url.pathname === "/api/exam/entry") {
+    const upstream = await rpc("section_exam_entry", scope);
+    if (!upstream.ok) return json({ error: "Exam access is temporarily unavailable." }, 503);
+    const entry = await upstream.json();
+    return entry ? json(entry) : json({ error: "This section link is unavailable." }, 404);
+  }
+  if (!uuid.test(input.student ?? "") || !attemptSecret.test(input.session ?? "")) {
+    return json({ error: "Choose your name from the section list." }, 400);
+  }
+  const start = await rpc("start_section_attempt", {
+    ...scope, p_roster: input.student, p_session: "\\x" + await codeDigest(key, "session:" + input.session),
+  });
+  if (!start.ok) return json({ error: "Could not start this recording. Try again." }, 503);
+  const session = await start.json();
+  if (session.error) {
     const errors = {
-      invalid: "That code is invalid or belongs to another exam section.",
+      invalid: "Choose your name from this exam section.",
       scheduled: "This exam has not opened yet.",
       closed: "This exam has closed.",
       submitted: "Your recording has already been submitted.",
-      limited: "Too many code attempts. Wait a minute and try again.",
+      in_progress: "A recording is in progress. Return to the tab where you started it.",
     };
-    if (check.error) return json({ error: errors[check.error] }, check.error === "limited" ? 429 : 400);
-    if (url.pathname === "/api/exam/code") {
-      const { name, title, subject, grade, section } = check;
-      return json({ name, title, subject, grade, section });
-    }
-    if (!attemptSecret.test(input.session ?? "")) return json({ error: "Invalid recording request." }, 400);
-    const start = await rpc("start_attempt", {
-      p_code: `\\x${codeHash}`, p_exam: exam, p_section: section,
-      p_session: `\\x${await codeDigest(key, `session:${input.session}`)}`,
-    });
-    if (!start.ok) return json({ error: "Could not start this recording. Try again." }, 503);
-    const session = await start.json();
-    if (session.error) {
-      return json({ error: errors[session.error] ?? "A recording is already in progress for this exam." }, 409);
-    }
-    const { deadline, minSeconds, maxSeconds, maxBytes, title } = session;
-    return json({ deadline, minSeconds, maxSeconds, maxBytes, title });
+    return json({ error: errors[session.error] ?? "Could not start this recording." }, 409);
   }
-  return json({ error: "This endpoint was not found." }, 404);
+  const { deadline, minSeconds, maxSeconds, maxBytes, title } = session;
+  return json({ deadline, minSeconds, maxSeconds, maxBytes, title });
 }
 
 export default {

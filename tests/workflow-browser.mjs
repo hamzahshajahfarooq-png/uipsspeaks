@@ -46,8 +46,9 @@ try {
   const sessions = [];
   await page.route("**/api/exam/**", async (route) => {
     const endpoint = new URL(route.request().url()).pathname.split("/").pop();
-    if (endpoint === "code") return route.fulfill({ json: {
-      name: "Fictional Student", grade: "Grade 1", section: "Section A", title: "Fictional Exam", subject: "English",
+    if (endpoint === "entry") return route.fulfill({ json: {
+      grade: "Grade 1", section: "Section A", title: "Fictional Exam", subject: "English", state: "open",
+      students: [{ id: "test-student-b", name: "Fictional Student" }],
     } });
     if (endpoint === "start") {
       sessions.push(route.request().postDataJSON().session);
@@ -58,10 +59,10 @@ try {
     }
     return route.fulfill({ status: 503, json: { error: "Fictional upload failure" } });
   });
-  await page.goto(origin + "/exam");
+  await page.goto(origin + "/exam#section=fictional-class-link");
   const start = async () => {
-    await page.getByRole("textbox", { name: "Student access code" }).fill("ABCDEFGHIJK2");
-    await page.getByRole("button", { name: "Check Access Code" }).click();
+    await page.getByRole("combobox", { name: "Choose your name" }).selectOption("test-student-b");
+    await page.getByRole("button", { name: "Continue" }).click();
     await page.getByRole("button", { name: "Yes, that’s me" }).click();
     await page.getByRole("button", { name: "Check Microphone" }).click();
     await page.getByRole("button", { name: "Record", exact: true }).click();
