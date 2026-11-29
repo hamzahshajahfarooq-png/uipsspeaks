@@ -22,7 +22,7 @@ try {
       { id: "T03", name: "Ms. Sara Example", email: "sara@example.invalid" },
     ], assignments: [{ teacher_id: "T03", academic_year_id: "year-fixture", section_id: section, subject: "English" }],
     students: [
-      { year: "year-fixture", section, number: "001", name: "محمد علي" },
+      { year: "year-fixture", section, number: "001", name: "Mohammed Ali" },
       { year: "year-fixture", section: "another-section", number: "002", name: "Fictional Second" },
     ],
     exams: [{

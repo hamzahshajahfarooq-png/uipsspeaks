@@ -1,7 +1,6 @@
 import { qrImage, resultsHeaders, writeResultsXlsx } from "/vendor/admin-tools.js";
 import { mountTeacherCards } from "/teacher-cards.js";
 import { schoolSections, classLabel, termLabels } from "/workspace.js";
-import { englishStudentName } from "/student-name.js";
 
 export const adminViews = {
   years: ["Academic Years", "Set up the years used to organize exams and enrollments."],
@@ -225,7 +224,7 @@ export async function mountAdmin(container, action, refreshRoster) {
         summaryCell.textContent = classLabel(section) + " · " + sectionStudents.length + " enrolled";
         for (const student of sectionStudents) {
           const row = body.insertRow();
-          row.insertCell().textContent = englishStudentName(student.name);
+          row.insertCell().textContent = student.name;
           row.insertCell().textContent = student.number.startsWith("UIPS-TEST-") ? "" : student.number;
           row.insertCell().textContent = section.section;
         }

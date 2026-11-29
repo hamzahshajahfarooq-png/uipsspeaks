@@ -174,6 +174,9 @@ async function staffApi(request, env, pathname) {
       if (input.operation === "teacher_accounts") result = await call("teacher_accounts");
       else if (input.operation === "generate_teacher_cards") result = await generateTeacherCards(env, call, input.data, request.url);
       else if (input.operation === "section_links") result = await generateSectionLinks(env, call, input.data?.id);
+      else if (input.operation === "export" && uuid.test(input.data?.id ?? "")) {
+        result = await call("exam_results", { p_exam: input.data.id });
+      }
       else if (input.operation === "delete_draft") result = await call("delete_draft", { p_exam: input.data?.id });
       else if (["remove_exam", "restore_exam", "update_exam_window"].includes(input.operation) && uuid.test(input.data?.id ?? "")) {
         result = await call("exam_lifecycle", { p_action: input.operation, p_exam: input.data.id, p_data: input.data });

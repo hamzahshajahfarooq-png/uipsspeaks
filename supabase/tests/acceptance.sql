@@ -71,6 +71,10 @@ begin
        public.uips_check_code(code_a,'fictional',e,b)->>'error' is distinct from 'invalid' or
        public.uips_check_code(session_a,'fictional',null,null)->>'error' is distinct from 'invalid'
     then raise exception 'Exam link or code validation failed'; end if;
+    update uips.exam_roster set student_name='Previous spelling' where id=student_a;
+    if public.uips_section_exam_entry(e,a)->'students'->0->>'name' is distinct from 'Student A'
+       or public.uips_exam_results(e)->0->>'Name' is distinct from 'Student A'
+    then raise exception 'The official name did not override the stored roster display name'; end if;
 
     if public.uips_start_section_attempt(student_b,e,a,session_a)->>'error' is distinct from 'invalid'
     then raise exception 'A section accepted a student from the wrong roster'; end if;
@@ -81,7 +85,7 @@ begin
     if public.uips_finish_attempt(session_a,started->>'path',1600044,100000)->>'error' is distinct from 'recording'
     then raise exception 'Under-minimum recording accepted'; end if;
     done := public.uips_finish_attempt(session_a,started->>'path',2080044,130000);
-    if done->>'submittedAt' is null or
+    if done->>'submittedAt' is null or done->>'name' is distinct from 'Student A' or
        public.uips_finish_attempt(session_a,started->>'path',2080044,130000) is distinct from done
     then raise exception 'Finalization was not idempotent'; end if;
     select id into first_attempt from uips.attempts where roster_id=student_a and official;
@@ -104,6 +108,12 @@ begin
     perform set_config('request.jwt.claim.sub',teacher_a::text,true);
     if (select count(*) from public.uips_staff_exam_roster()) <> 1 or public.uips_attempt_detail(first_attempt) is null
     then raise exception 'Assigned teacher could not view the correct roster or audio metadata'; end if;
+    if (select student_name from public.uips_staff_exam_roster() where roster_id=student_a) is distinct from 'Student A'
+       or public.uips_attempt_detail(first_attempt)->>'student' is distinct from 'Student A'
+       or public.uips_attempt_upload(session_a)->>'name' is distinct from 'Student A'
+       or public.uips_exam_results(e)->>'error' is distinct from 'forbidden'
+       or (select student_name from uips.exam_roster where id=student_a) is distinct from 'Previous spelling'
+    then raise exception 'Official display names changed roster history or export permissions'; end if;
     if public.uips_attempt_detail(arabic_attempt) is not null
        or public.uips_save_rubric_mark(arabic_attempt,10,'',true,'[]')->>'error' is distinct from 'forbidden'
     then raise exception 'English assignment exposed Arabic audio or marking for the same section'; end if;
