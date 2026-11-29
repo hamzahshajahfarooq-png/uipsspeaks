@@ -22,10 +22,15 @@
       <h1 id="sign-in-title">Staff Sign In</h1>
       <p class="workspace-subtitle">Use your school staff account.</p>
       <form id="sign-in" method="post">
-      <label>School email <input name="email" type="email" autocomplete="username" required></label>
+      <label>School email or username <input name="email" type="text" autocomplete="username" required></label>
       <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
       <button class="primary">Sign In</button>
       <button class="secondary" type="button" id="recover">Reset Password</button>
+      </form>
+      <form id="first-password" method="post" hidden>
+        <label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+        <label>Confirm new password<input name="confirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+        <button type="submit" class="primary">Save Password</button>
       </form>
     </section>
     <p id="status" role="status"></p>
@@ -45,6 +50,7 @@
           <h2>Open and upcoming exams</h2>
           <ul id="upcoming-exams" class="student-list"></ul>
         </section>
+        <section id="my-classes" class="workspace-panel" hidden></section>
         <section class="workspace-panel" id="roster-panel">
           <div class="workspace-panel-heading">
             <div><h2>Exam roster</h2><p id="totals" role="status"></p></div>

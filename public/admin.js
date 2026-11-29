@@ -1,39 +1,14 @@
-import { readXlsx, qrImage, writeResultsXlsx } from "/vendor/admin-tools.js";
-import { englishStudentName } from "/student-name.js";
+import { qrImage, writeResultsXlsx } from "/vendor/admin-tools.js";
+import { schoolSections, classLabel, termLabels } from "/workspace.js";
 
 export const adminViews = {
   years: ["Academic Years", "Set up the years used to organize exams and enrollments."],
   grades: ["Grades & Sections", "Expand a grade to see its students by section."],
   teachers: ["Teachers", "Assign subjects and classes, and prepare staff access."],
-  imports: ["Teacher Imports", "Preview teacher roster changes before saving."],
   exams: ["Exams", "Schedule exams, generate section QR codes, and issue private student codes."],
   results: ["Recordings & Results", "Access current exam results and export submission and marking data."],
   archive: ["Archive", "Find closed exams and export their results."],
 };
-
-const teacherHeaders = ["teacher ID", "full name", "school email"];
-
-function parseCsv(text) {
-  const rows = [];
-  let row = [];
-  let field = "";
-  let quoted = false;
-  for (let i = 0; i < text.length; i += 1) {
-    const char = text[i];
-    if (char === '"' && quoted && text[i + 1] === '"') {
-      field += '"';
-      i += 1;
-    } else if (char === '"') quoted = !quoted;
-    else if (!quoted && (char === "," || char === "\n")) {
-      row.push(field.trim());
-      field = "";
-      if (char === "\n") { rows.push(row); row = []; }
-    } else if (char !== "\r" || quoted) field += char;
-  }
-  if (quoted) throw new Error("The CSV has an unfinished quoted field.");
-  if (field || row.length) rows.push([...row, field.trim()]);
-  return rows;
-}
 
 const stamp = (v) => v ? new Intl.DateTimeFormat("en-AE", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai",
@@ -80,14 +55,19 @@ export async function mountAdmin(container, action, refreshRoster) {
         <label>Start date<input type="date" name="startsOn"></label>
         <label>End date<input type="date" name="endsOn"></label>
         <button class="primary">Add Academic Year</button>
+        <button type="reset" class="secondary">Clear</button>
       </form>
     </section>
     <section data-admin-view="grades" hidden>
       <label>Academic year<select id="grade-year"></select></label>
-      <p class="grade-note">English spellings are transliterations. Use the ESIS number to verify a student’s identity.</p>
       <div id="grade-roster" class="grade-roster"></div>
     </section>
     <section data-admin-view="teachers" hidden>
+      <h2>Teacher Accounts</h2>
+      <p>Temporary passwords expire after 24 hours. Download and share each teacher’s details privately.</p>
+      <button type="button" class="secondary" id="generate-logins">Generate Teacher Logins</button>
+      <ul id="teacher-accounts"></ul>
+      <h2>Class Assignments</h2>
       <ul id="teacher-list"></ul>
       <label id="teacher-link-label" hidden>Private teacher setup link
         <input id="teacher-link" type="url" readonly autocomplete="off">
@@ -96,17 +76,8 @@ export async function mountAdmin(container, action, refreshRoster) {
         <label>Teacher<select name="teacherId" required></select></label>
         <label>Academic year<select name="yearId" required></select></label>
         <label>Section<select name="sectionId" required></select></label>
-        <label>Subject<select name="subject"><option>English</option></select></label>
+        <label>Subject<select name="subject"><option>English</option><option>Arabic</option></select></label>
         <button class="primary">Add Assignment</button>
-      </form>
-    </section>
-    <section data-admin-view="imports" hidden>
-      <form id="import-form">
-        <label>Roster file<input name="file" type="file" accept=".csv,.xlsx" required></label>
-        <button class="secondary" type="button" id="template">Download CSV Template</button>
-        <button class="primary">Preview Import</button>
-        <ul id="import-preview"></ul>
-        <button id="confirm-import" class="primary" type="button" hidden>Confirm Import</button>
       </form>
     </section>
     <section data-admin-view="exams" hidden>
@@ -118,19 +89,21 @@ export async function mountAdmin(container, action, refreshRoster) {
         <button class="primary">Save Rubric</button>
       </form>
       <form id="new-exam">
+        <label>Term<select name="term" required></select></label>
         <label>Exam title<input name="title" required maxlength="120"></label>
-        <label>Subject<select name="subject"><option>English</option></select></label>
+        <label>Subject<select name="subject"><option>English</option><option>Arabic</option></select></label>
         <label>Academic year<select name="yearId" required></select></label>
-        <fieldset><legend>Participating sections</legend><div id="exam-sections"></div></fieldset>
-        <label>Opens (Dubai time)<input name="opensAt" type="datetime-local" required></label>
-        <label>Closes (Dubai time)<input name="closesAt" type="datetime-local" required></label>
+        <fieldset><legend>Participating sections</legend><button type="button" class="secondary" id="select-sections">Select All Sections</button><div id="exam-sections"></div></fieldset>
+        <label>Opens (Dubai time)<input name="opensAt" type="datetime-local"></label>
+        <label>Closes (Dubai time)<input name="closesAt" type="datetime-local"></label>
         <label>Instructions<textarea name="instructions" dir="auto" rows="3"></textarea></label>
         <label>Speaking prompt<textarea name="prompt" dir="auto" rows="3"></textarea></label>
-        <label>Maximum mark<input name="maximumMark" type="number" min=".01" step=".01" value="20" required></label>
+        <label>Maximum mark<input name="maximumMark" type="number" min=".01" step=".01" value="5" required></label>
         <label>Minimum recording seconds<input name="minimumSeconds" type="number" min="1" max="360" value="120" required></label>
         <label>Maximum recording seconds<input name="maximumSeconds" type="number" min="1" max="360" value="240" required></label>
         <label class="check"><input name="teacherRetakes" type="checkbox"> Allow assigned teachers to open retakes</label>
         <button class="primary">Save Exam Draft</button>
+        <button type="reset" class="secondary">Clear</button>
       </form>
     </section>
     <section data-admin-view="results" hidden><p>Open Exam Roster to filter and play recordings.</p><ul id="current-results"></ul></section>
@@ -157,7 +130,6 @@ export async function mountAdmin(container, action, refreshRoster) {
     return item;
   }));
   let catalog;
-  let staged;
   let rubricExam;
 
   function options(select, entries) {
@@ -183,7 +155,7 @@ export async function mountAdmin(container, action, refreshRoster) {
     const expanded = new Set(Array.from(container.querySelectorAll("details[open]"), (group) => group.dataset.grade));
     const grades = new Map();
     const students = new Map();
-    for (const section of catalog.sections) {
+    for (const section of schoolSections(catalog.sections)) {
       if (!grades.has(section.grade)) grades.set(section.grade, []);
       grades.get(section.grade).push(section);
     }
@@ -213,9 +185,13 @@ export async function mountAdmin(container, action, refreshRoster) {
       }
       const body = table.createTBody();
       for (const section of sections) {
-        for (const student of students.get(section.id) ?? []) {
+        const sectionStudents = students.get(section.id) ?? [];
+        const summaryCell = body.insertRow().insertCell();
+        summaryCell.colSpan = 3;
+        summaryCell.textContent = classLabel(section) + " · " + sectionStudents.length + " enrolled";
+        for (const student of sectionStudents) {
           const row = body.insertRow();
-          row.insertCell().textContent = englishStudentName(student.name);
+          row.insertCell().textContent = student.name;
           row.insertCell().textContent = student.number;
           row.insertCell().textContent = section.section;
         }
@@ -276,8 +252,55 @@ export async function mountAdmin(container, action, refreshRoster) {
     } else saveCsv("uips-exam-results.csv", results, headers);
   }
 
+  async function downloadTeacherLogins(ids, reset = false) {
+    const usernames = Object.fromEntries(Array.from(get("teacher-accounts").querySelectorAll("[data-username]"),
+      input => [input.dataset.username, input.value.trim().toLowerCase()]));
+    const generated = await op("generate_teacher_logins", { ids, reset, usernames });
+    if (!generated) return;
+    if (generated.credentials.length) {
+      saveCsv("uips-private-teacher-logins.csv", generated.credentials.map(credential => ({
+        "Teacher Full Name": catalog.teachers.find(teacher => teacher.id === credential.id).name,
+        "Login": credential.login, "Temporary Password": credential.password, "Sign-In URL": credential.url,
+      })));
+    }
+    await render();
+    report(generated.skipped.length
+      ? generated.credentials.length + " downloaded. " + generated.skipped.length + " skipped or unavailable."
+      : "Private login details downloaded. Share each teacher’s own details separately.");
+  }
+
+  function showTeacherAccounts(accounts) {
+    list("teacher-accounts", catalog.teachers, (item, teacher) => {
+      const account = accounts.find(entry => entry.id === teacher.id);
+      if (!account) return;
+      const label = document.createElement("label");
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.value = teacher.id;
+      check.disabled = account.status !== "No Login";
+      label.append(check, " " + teacher.name + " · " + account.status);
+      item.append(label);
+      if (!account.email && !account.login) {
+        const alias = document.createElement("input");
+        alias.value = teacher.id.toLowerCase();
+        alias.dataset.username = teacher.id;
+        alias.setAttribute("aria-label", "School username for " + teacher.name);
+        item.append(alias);
+      }
+      if (account.status === "No Login") {
+        item.append(actionButton("Generate and Download Login", () => downloadTeacherLogins([teacher.id])));
+      } else {
+        item.append(actionButton("Reset Password and Download", () => {
+          if (confirm("Reset the password for " + teacher.name + "?")) return downloadTeacherLogins([teacher.id], true);
+        }));
+      }
+    });
+  }
+
   async function render() {
     catalog = await admin("catalog");
+    const accounts = await admin("teacher_accounts");
+    showTeacherAccounts(Array.isArray(accounts) ? accounts : []);
     const years = catalog.years.map((y) => [y.id, y.label]);
     const sections = catalog.sections.map((s) => [s.id, `${s.grade} · ${s.section}`]);
     container.querySelectorAll('select[name="yearId"]').forEach((select) => options(select, years));
@@ -285,9 +308,21 @@ export async function mountAdmin(container, action, refreshRoster) {
     options(get("assign-form").elements.teacherId, catalog.teachers.map((t) => [t.id, t.name]));
     const gradeYear = get("grade-year");
     options(gradeYear, years);
-    if (!gradeYear.value && years.length) gradeYear.value = years[0][0];
+    if (!gradeYear.value && years.length) gradeYear.value = (catalog.years.find(y => /^2026[-–]2027$/.test(y.label)) ?? catalog.years.find(y => !/^TEST/i.test(y.label)) ?? catalog.years[0]).id;
     gradeYear.options[0].disabled = true;
-    list("year-list", catalog.years, (item, year) => { item.textContent = year.label; });
+    list("year-list", catalog.years, (item, year) => {
+      item.textContent = [year.label, year.starts_on, year.ends_on].filter(Boolean).join(" · ");
+      item.append(actionButton("Edit Dates", () => {
+        const form = get("year-form");
+        form.dataset.id = year.id;
+        form.elements.label.value = year.label;
+        form.elements.label.readOnly = true;
+        form.elements.startsOn.value = year.starts_on ?? "";
+        form.elements.endsOn.value = year.ends_on ?? "";
+        form.querySelector(".primary").textContent = "Save Academic Year Dates";
+        form.elements.startsOn.focus();
+      }));
+    });
     list("teacher-list", catalog.teachers, (item, teacher) => {
       item.textContent = [teacher.name, teacher.email || "Email not available"].join(" · ");
       if (teacher.email && !teacher.linked) item.append(actionButton("Send Invitation", async () => {
@@ -326,33 +361,17 @@ export async function mountAdmin(container, action, refreshRoster) {
       }
     });
     showGrades();
-    get("exam-sections").replaceChildren(...sections.map(([id, label]) => {
+    get("exam-sections").replaceChildren(...schoolSections(catalog.sections).map(({ id, grade, section }) => {
       const tag = document.createElement("label");
       tag.className = "check";
       const check = document.createElement("input");
       check.type = "checkbox";
       check.name = "sections";
       check.value = id;
-      tag.append(check, label);
+      tag.append(check, classLabel({ grade, section }));
       return tag;
     }));
     const closed = (e) => e.state === "closed" || Date.parse(e.closes_at) <= Date.now();
-    const upcoming = catalog.exams.filter((e) => e.state === "scheduled" && !closed(e))
-      .sort((a, b) => Date.parse(a.opens_at) - Date.parse(b.opens_at));
-    document.querySelector("#upcoming-exams").replaceChildren(...upcoming.map((exam) => {
-      const row = document.createElement("li");
-      const title = document.createElement("strong");
-      title.textContent = exam.title;
-      const date = document.createElement("span");
-      date.textContent = `${exam.subject} · ${Date.parse(exam.opens_at) > Date.now() ? stamp(exam.opens_at) : "Open"}`;
-      row.append(title, date);
-      return row;
-    }));
-    if (!upcoming.length) {
-      const empty = document.createElement("li");
-      empty.textContent = "There are no open or upcoming exams.";
-      document.querySelector("#upcoming-exams").append(empty);
-    }
     list("exam-list", catalog.exams.filter((e) => e.state === "draft" || !closed(e)), (item, exam) => {
       const state = exam.state === "draft" ? "Draft" : Date.parse(exam.opens_at) > Date.now() ? "Scheduled" : "Open";
       item.textContent = `${exam.title} · ${exam.subject} · ${state} · ${stamp(exam.opens_at)}`;
@@ -370,6 +389,20 @@ export async function mountAdmin(container, action, refreshRoster) {
             ({ name, number, grade, section, code })));
         }));
       } else {
+        item.append(actionButton("Edit Draft", () => {
+          const form = get("new-exam");
+          form.dataset.id = exam.id;
+          const localTime = (time) => time ? new Date(Date.parse(time) + 4 * 3600000).toISOString().slice(0,16) : "";
+          for (const [field, value] of Object.entries({term: exam.term, title: exam.title, subject: exam.subject,
+            yearId: exam.academic_year_id, instructions: exam.instructions, prompt: exam.prompt,
+            opensAt: localTime(exam.opens_at), closesAt: localTime(exam.closes_at),
+            maximumMark: exam.max_mark, minimumSeconds: exam.min_seconds, maximumSeconds: exam.max_seconds})) {
+            form.elements[field].value = value ?? "";
+          }
+          form.elements.teacherRetakes.checked = exam.teacher_retakes;
+          form.querySelectorAll("[name=sections]").forEach(check => { check.checked = exam.sections.includes(check.value); });
+          form.elements.title.focus();
+        }));
         item.append(actionButton("Edit Rubric", () => {
           rubricExam = exam;
           const form = get("rubric-form");
@@ -430,6 +463,29 @@ export async function mountAdmin(container, action, refreshRoster) {
       }
     } finally { event.submitter.disabled = false; }
   });
+  get("generate-logins").addEventListener("click", async (event) => {
+    const ids = Array.from(get("teacher-accounts").querySelectorAll("input[type=checkbox]:checked"), check => check.value);
+    if (!ids.length) { report("Select one or more teachers without a login."); return; }
+    const button = event.currentTarget;
+    button.disabled = true;
+    try { await downloadTeacherLogins(ids); } finally { button.disabled = false; }
+  });
+  const draftForm = get("new-exam");
+  options(draftForm.elements.term, termLabels);
+  draftForm.elements.term.addEventListener("change", () => {
+    if (!draftForm.elements.title.value || termLabels.some(([, title]) => title === draftForm.elements.title.value))
+      draftForm.elements.title.value = draftForm.elements.term.selectedOptions[0].textContent;
+  });
+  get("select-sections").addEventListener("click", () => {
+    draftForm.querySelectorAll("[name=sections]").forEach(check => { check.checked = true; });
+  });
+  draftForm.addEventListener("reset", () => { delete draftForm.dataset.id; });
+  get("year-form").addEventListener("reset", (event) => {
+    const form = event.currentTarget;
+    delete form.dataset.id;
+    form.elements.label.readOnly = false;
+    form.querySelector(".primary").textContent = "Add Academic Year";
+  });
   for (const [id, operation] of [["year-form", "create_year"], ["assign-form", "assign"], ["new-exam", "create_exam"]]) {
     get(id).addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -438,78 +494,19 @@ export async function mountAdmin(container, action, refreshRoster) {
       const fields = Object.fromEntries(data);
       if (id === "new-exam") {
         fields.sections = data.getAll("sections");
-        fields.opensAt += ":00+04:00";
-        fields.closesAt += ":00+04:00";
+        if (fields.opensAt) fields.opensAt += ":00+04:00";
+        if (fields.closesAt) fields.closesAt += ":00+04:00";
         fields.teacherRetakes = data.has("teacherRetakes");
       }
+      if (form.dataset.id) fields.id = form.dataset.id;
+      const saveOperation = fields.id ? operation.replace("create_", "update_") : operation;
       event.submitter.disabled = true;
       try {
-        if (await op(operation, fields, "Saved.")) { form.reset(); await render(); }
+        if (await op(saveOperation, fields, "Saved.")) { form.reset(); await render(); await refreshRoster(); }
       } finally { event.submitter.disabled = false; }
     });
   }
 
-  const importForm = get("import-form");
-  const confirmImport = get("confirm-import");
-  importForm.addEventListener("change", () => { confirmImport.hidden = true; staged = undefined; });
-  get("template").addEventListener("click", () => {
-    saveCsv("uips-teachers-template.csv", [], teacherHeaders);
-  });
-  importForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    staged = undefined;
-    confirmImport.hidden = true;
-    try {
-      const file = importForm.elements.file.files[0];
-      if (file.size > 2_000_000) throw new Error("Choose a roster file smaller than 2 MB.");
-      const cells = /\.xlsx$/i.test(file.name) ? await readXlsx(file) : parseCsv(await file.text());
-      const clean = cells.map((row) => row.map((cell) => String(cell ?? "").trim()));
-      const [header, ...body] = clean;
-      if (!header || !teacherHeaders.every((field, index) => header[index]?.toLowerCase() === field.toLowerCase())) {
-        throw new Error("The headers do not match the roster template.");
-      }
-      const seen = new Set();
-      let invalid = false;
-      const existing = catalog.teachers;
-      const rows = [];
-      const preview = [];
-      for (const [index, cells] of body.entries()) {
-        if (!cells.some(Boolean)) continue;
-        const [id, name, schoolEmail] = cells;
-        const email = schoolEmail?.toLowerCase() || null;
-        let error = !id || !name ? "ID and name are required." : seen.has(id) ? "Duplicate ID in file." : "";
-        if (!error && email) {
-          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) error = "School email is invalid.";
-          if (seen.has(email) || existing.some((t) => t.email === email && t.id !== id)) error = "Email is already used.";
-          seen.add(email);
-        }
-        seen.add(id);
-        const update = existing.some((teacher) => teacher.id === id);
-        preview.push(`Row ${index + 2} · ${name || "Unnamed"} · ${error || (update ? "Update" : "Add")}`);
-        if (error) invalid = true;
-        rows.push({ id, name, email });
-      }
-      list("import-preview", preview, (item, line) => { item.textContent = line; });
-      if (!rows.length || rows.length > 1000) throw new Error("A file must contain 1–1,000 roster rows.");
-      if (invalid) throw new Error("Correct the highlighted rows in the file and preview it again.");
-      staged = rows;
-      confirmImport.hidden = false;
-      report(`${rows.length} rows ready to import.`);
-    } catch (error) { report(error.message); }
-  });
-  confirmImport.addEventListener("click", async () => {
-    if (!staged) return;
-    confirmImport.disabled = true;
-    try {
-      if (await op("import_teachers", staged, "Roster imported.")) {
-        staged = undefined;
-        confirmImport.hidden = true;
-        get("import-preview").replaceChildren();
-        importForm.reset();
-        await render();
-      }
-    } finally { confirmImport.disabled = false; }
-  });
   await render();
   return (view) => {
     for (const panel of container.querySelectorAll("[data-admin-view]")) panel.hidden = panel.dataset.adminView !== view;

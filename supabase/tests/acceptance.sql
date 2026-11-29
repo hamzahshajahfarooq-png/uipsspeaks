@@ -7,6 +7,9 @@ declare
     a uuid;
     b uuid;
     e uuid;
+    arabic_exam uuid;
+    arabic_roster uuid;
+    arabic_attempt uuid;
     student_a uuid;
     student_b uuid;
     first_attempt uuid;
@@ -18,6 +21,8 @@ declare
     code_b bytea := decode(repeat('bb',32),'hex');
     session_a bytea := decode(repeat('cc',32),'hex');
     session_retake bytea := decode(repeat('dd',32),'hex');
+    arabic_code bytea := decode(repeat('ee',32),'hex');
+    arabic_session bytea := decode(repeat('ff',32),'hex');
 begin
     insert into auth.users(id,email) values
         (administrator,'uips-fictional-admin@example.invalid'),
@@ -73,9 +78,27 @@ begin
     then raise exception 'Finalization was not idempotent'; end if;
     select id into first_attempt from uips.attempts where roster_id=student_a and official;
 
+    arabic_exam := (public.uips_admin('create_exam',jsonb_build_object(
+        'title','Fictional Arabic Speaking Exam','yearId',y,'subject','Arabic','term',1,
+        'opensAt',now()-interval '1 hour','closesAt',now()+interval '1 hour',
+        'minimumSeconds',120,'maximumSeconds',240,'maximumMark',20,'sections',jsonb_build_array(a)
+    ))->>'id')::uuid;
+    perform public.uips_admin('schedule_exam',jsonb_build_object('id',arabic_exam));
+    select id into strict arabic_roster from uips.exam_roster where exam_id=arabic_exam;
+    perform public.uips_admin('issue_codes',jsonb_build_object('id',arabic_exam,'codes',jsonb_build_array(
+        jsonb_build_object('id',arabic_roster,'hash',encode(arabic_code,'hex')))));
+    started := public.uips_start_attempt(arabic_code,arabic_exam,a,arabic_session);
+    update uips.attempts set started_at=now()-interval '130 seconds' where roster_id=arabic_roster;
+    done := public.uips_finish_attempt(arabic_session,started->>'path',2080044,130000);
+    if done->>'submittedAt' is null then raise exception 'Arabic recording fixture failed'; end if;
+    select id into strict arabic_attempt from uips.attempts where roster_id=arabic_roster and official;
+
     perform set_config('request.jwt.claim.sub',teacher_a::text,true);
     if (select count(*) from public.uips_staff_exam_roster()) <> 1 or public.uips_attempt_detail(first_attempt) is null
     then raise exception 'Assigned teacher could not view the correct roster or audio metadata'; end if;
+    if public.uips_attempt_detail(arabic_attempt) is not null
+       or public.uips_save_rubric_mark(arabic_attempt,10,'',true,'[]')->>'error' is distinct from 'forbidden'
+    then raise exception 'English assignment exposed Arabic audio or marking for the same section'; end if;
     outcome := public.uips_save_rubric_mark(first_attempt,null,'Fictional draft',false,'[8,8]');
     if outcome->>'mark' is null or outcome->>'finalizedAt' is not null then raise exception 'Draft failed'; end if;
     if public.uips_save_rubric_mark(first_attempt,null,'Fictional final',true,'[9,8]')->>'finalizedAt' is null

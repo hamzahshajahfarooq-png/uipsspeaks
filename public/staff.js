@@ -1,3 +1,5 @@
+import { schoolSections, classLabel, termLabels } from "/workspace.js";
+
 const form = document.querySelector("#sign-in");
 const status = document.querySelector("#status");
 const roster = document.querySelector("#roster");
@@ -24,11 +26,8 @@ const signInPanel = document.querySelector("#sign-in-panel");
 const schoolTime = new Intl.DateTimeFormat("en-AE", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai",
 });
-const filterFields = {
-  year_label: "Academic year", exam_title: "Exam", subject: "Subject", grade_label: "Grade",
-  section_label: "Section", submission_status: "Submission status",
-  window_status: "Exam window", student_name: "Student", marking_teacher: "Marking teacher",
-};
+let workspace = {};
+let selectedClass;
 let rows = [];
 let detail;
 let markRequest = 0;
@@ -42,6 +41,7 @@ if (intent === "teacher" || intent === "admin") {
 
 const coreViews = {
   overview: ["Overview", "Assigned exam activity and class totals."],
+  classes: ["My Classes", "Open an assigned class to view students and recordings."],
   roster: ["Exam Roster", "Filter by exam, class, or submission status to find the next recording."],
   archive: ["Archive", "Review closed exams and their recordings."],
 };
@@ -71,8 +71,17 @@ function button(text, handler) {
 function filteredRows() {
   const activeFilters = Array.from(filters.querySelectorAll("select"));
   return rows.filter((row) =>
+    (!selectedClass || (row.grade_label === selectedClass.grade && row.section_label === selectedClass.section &&
+      row.year_label === selectedClass.year && row.subject === selectedClass.subject)) &&
     (selectedView !== "archive" || row.window_status === "Closed") &&
-    activeFilters.every((select) => !select.value || row[select.name] === select.value));
+    activeFilters.every((select) => {
+      const values = Array.from(select.selectedOptions, option => option.value).filter(Boolean);
+      if (!values.length) return true;
+      if (select.name === "submission_status") return values.includes(row.submission_status === "Missing" ? "Missing" : "Submitted");
+      if (select.name === "term") return values.includes(row.term ? String(row.term) : "exam:" + row.exam_id);
+      if (select.name === "section_label") return values.includes(JSON.stringify([row.grade_label, row.section_label]));
+      return values.includes(row[select.name]);
+    }));
 }
 
 function showRoster() {
@@ -106,7 +115,7 @@ function showRoster() {
     name.textContent = row.student_name;
     const context = document.createElement("small");
     context.dir = "auto";
-    context.textContent = [row.exam_title, row.grade_label, row.section_label].join(" · ");
+    context.textContent = [row.exam_title, row.subject, row.grade_label, row.section_label].join(" · ");
     const state = document.createElement("span");
     state.className = "student-status";
     state.dataset.status = row.submission_status;
@@ -126,26 +135,85 @@ function showRoster() {
   if (!visible.length) {
     const item = document.createElement("li");
     item.className = "student-empty";
-    item.textContent = rows.length ? "No students match these filters." : "There are no exams on this roster yet.";
+    item.textContent = staff?.role === "teacher" && !workspace.assignments?.length
+      ? "No classes have been assigned to you. Please contact the school administrator."
+      : rows.length ? "No students match these filters." : "There are no exams on this roster yet.";
     students.append(item);
   }
 }
 
+function showExamOverview() {
+  const now = Date.now();
+  const items = (workspace.exams ?? []).filter(e => e.state === "scheduled" && Date.parse(e.closes_at) > now).map(exam => {
+    const item = document.createElement("li");
+    const title = document.createElement("strong");
+    title.textContent = exam.title;
+    const info = document.createElement("span");
+    info.textContent = [exam.subject, exam.year_label, Date.parse(exam.opens_at) > now ? "Upcoming" : "Open",
+      "Opens " + schoolTime.format(new Date(exam.opens_at)), "Closes " + schoolTime.format(new Date(exam.closes_at)) + " (Dubai time)"].join(" · ");
+    item.append(title, info);
+    return item;
+  });
+  if (!items.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "There are no open or upcoming exams.";
+    items.push(empty);
+  }
+  document.querySelector("#upcoming-exams").replaceChildren(...items);
+}
+
 async function refreshRoster() {
-  const previous = Object.fromEntries(Array.from(filters.querySelectorAll("select"), (s) => [s.name, s.value]));
-  rows = await call("roster");
-  filters.replaceChildren(...Object.entries(filterFields).map(([key, title]) => {
+  const previous = Object.fromEntries(Array.from(filters.querySelectorAll("select"),
+    select => [select.name, Array.from(select.selectedOptions, option => option.value)]));
+  [rows, workspace] = await Promise.all([call("roster"), call("catalog")]);
+  showExamOverview();
+  const sections = schoolSections(workspace.sections ?? []);
+  const grades = [...new Set(sections.map(section => section.grade))];
+  const legacy = (workspace.exams ?? []).filter(exam => !exam.term && exam.state !== "draft")
+    .map(exam => ["exam:" + exam.id, exam.title + " · " + exam.subject + " · " + exam.year_label]);
+  const options = (entries) => entries.map(value => [value, value]);
+  const definitions = [
+    ["year_label","Academic Year","All Years",options((workspace.years ?? []).map(year => year.label))],
+    ["term","Exam","All Exams",[...termLabels,...legacy]],
+    ["subject","Subject","All Subjects",options(["English","Arabic"])],
+    ["grade_label","Grade","All Grades",options(grades),true],
+    ["section_label","Section","All Sections",[],true],
+    ["submission_status","Submission Status","All",[["Submitted","Submitted"],["Missing","Not Submitted"]]],
+    ["window_status","Exam Window","All Windows",options(["Open","Upcoming","Closed"])],
+    ["marking_teacher_id","Marking Teacher","All Teachers",(workspace.teachers ?? []).map(teacher => [teacher.id,teacher.name])],
+  ];
+  function setOptions(select, entries, selected, all) {
+    select.replaceChildren(new Option(all, ""), ...entries.map(([value, label]) => new Option(label, value)));
+    for (const option of select.options) option.selected = selected?.includes(option.value) ?? false;
+    if (!select.selectedOptions.length) select.options[0].selected = true;
+  }
+  function updateSections(selected) {
+    const gradeControl = filters.querySelector('[name="grade_label"]');
+    const selectedGrades = Array.from(gradeControl.selectedOptions, option => option.value).filter(Boolean);
+    const sectionControl = filters.querySelector('[name="section_label"]');
+    const available = sections.filter(section => !selectedGrades.length || selectedGrades.includes(section.grade));
+    setOptions(sectionControl, available.map(section => [JSON.stringify([section.grade,section.section]),classLabel(section)]), selected,"All Sections");
+  }
+  filters.replaceChildren(...definitions.map(([name,title,all,entries,multiple]) => {
     const label = document.createElement("label");
     label.textContent = title;
     const select = document.createElement("select");
-    select.name = key;
-    select.append(new Option("All", ""), ...Array.from(new Set(rows.map((row) => row[key]).filter(Boolean))).sort().map((value) =>
-      new Option(value, value)));
-    if (Array.from(select.options).some((option) => option.value === previous[key])) select.value = previous[key];
-    select.addEventListener("change", showRoster);
+    select.name = name;
+    select.multiple = Boolean(multiple);
+    if (multiple) select.size = 4;
+    setOptions(select,entries,previous[name],all);
+    select.addEventListener("change", () => {
+      if (multiple && select.value === "" && select.selectedOptions.length > 1) select.options[0].selected = false;
+      if (name === "grade_label") {
+        const selected = filters.querySelector('[name="section_label"]').selectedOptions;
+        updateSections(Array.from(selected, option => option.value));
+      }
+      showRoster();
+    });
     label.append(select);
     return label;
   }));
+  updateSections(previous.section_label);
   const statuses = filters.querySelector('[name="submission_status"]');
   statusFilters.replaceChildren(...Array.from(statuses.options, (option) => {
     const control = button(option.textContent, () => {
@@ -159,8 +227,29 @@ async function refreshRoster() {
   showRoster();
 }
 
+function showClasses() {
+  const panel = document.querySelector("#my-classes");
+  if (selectedView !== "classes") { panel.hidden = true; return; }
+  panel.hidden = false;
+  const assigned = (workspace.assignments ?? []).flatMap(assignment => {
+    const section = workspace.sections.find(entry => entry.id === assignment.section_id);
+    const year = workspace.years.find(entry => entry.id === assignment.academic_year_id);
+    return section && year ? [{...section, year: year.label, subject: assignment.subject}] : [];
+  });
+  panel.replaceChildren(...assigned.map(entry => button([classLabel(entry),entry.year,entry.subject].join(" · "), () => {
+    selectedClass = entry;
+    for (const label of filters.querySelectorAll("label")) {
+      const select = label.querySelector("select");
+      for (const option of select.options) option.selected = option.value === "";
+    }
+    rosterPanel.hidden = false;
+    showRoster();
+  })));
+  if (!assigned.length) panel.textContent = "No classes have been assigned to you. Please contact the school administrator.";
+}
 function navigate(view, views, { focus = true } = {}) {
   selectedView = view;
+  selectedClass = undefined;
   const adminSection = staff.role === "administrator" && !["overview", "roster"].includes(view);
   const title = document.querySelector("#workspace-title");
   const [label, subtitle] = views[view];
@@ -170,9 +259,10 @@ function navigate(view, views, { focus = true } = {}) {
   title.tabIndex = -1;
   document.querySelector("#workspace-subtitle").textContent = view === "overview" && staff.role === "administrator"
     ? "Monitor school exam activity and manage the next speaking session." : subtitle;
-  rosterPanel.hidden = adminSection;
+  rosterPanel.hidden = adminSection || view === "classes";
+  showClasses();
   overview.hidden = view !== "overview";
-  document.querySelector("#exam-overview").hidden = view !== "overview" || staff.role !== "administrator";
+  document.querySelector("#exam-overview").hidden = view !== "overview";
   marking.hidden = true;
   markRequest += 1;
   detail = undefined;
@@ -371,6 +461,30 @@ form.addEventListener("submit", async (event) => {
   try {
     const profile = await call("login", Object.fromEntries(new FormData(form)));
     form.reset();
+    if (profile.setupToken) {
+      const change = document.querySelector("#first-password");
+      form.hidden = true;
+      change.hidden = false;
+      status.textContent = "Choose your own password before opening your classes.";
+      change.onsubmit = async (submission) => {
+        submission.preventDefault();
+        const { password, confirm } = Object.fromEntries(new FormData(change));
+        if (password !== confirm) { status.textContent = "The passwords do not match."; return; }
+        if (password === form.elements.password.value) { status.textContent = "Choose a password different from your temporary password."; return; }
+        submission.submitter.disabled = true;
+        try {
+          await call("password", { password, setupToken: profile.setupToken });
+          change.reset();
+          change.hidden = true;
+          change.onsubmit = null;
+          form.reset();
+          form.hidden = false;
+          status.textContent = "Password saved. Sign in with your new password.";
+        } catch (error) { status.textContent = error.message; }
+        finally { submission.submitter.disabled = false; }
+      };
+      return;
+    }
     await showWorkspace(profile);
   } catch (error) {
     status.textContent = error.message;

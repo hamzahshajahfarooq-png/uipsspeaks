@@ -118,10 +118,18 @@ async function staffApi(request, env, pathname) {
     if (typeof input?.email !== "string" || typeof input?.password !== "string") {
       return json({ error: "Enter your email and password." }, 400);
     }
+    const email = teacherLoginEmail(input.email);
     const auth = await supabase(env, "/auth/v1/token?grant_type=password", {
-      body: { email: input.email.trim(), password: input.password },
+      body: { email, password: input.password },
     });
-    if (!auth.ok) return json({ error: "Sign-in failed. Check your email and password." }, 401);
+    if (!auth.ok) {
+      if (/^[a-f0-9]{32}$/.test(input.password)) {
+        const claimToken = await teacherPasswordToken(email,input.password);
+        const pending = await privilegedRpc(env,"check_teacher_password",{p_hash:await setupDigest(claimToken)});
+        if (pending.ok && await pending.json()) return json({setupToken:claimToken});
+      }
+      return json({ error: "Sign-in failed. Check your login and password." }, 401);
+    }
     const { access_token, expires_in } = await auth.json();
     const profile = await supabase(env, "/rest/v1/rpc/uips_staff_profile", { token: access_token });
     if (!profile.ok) return json({ error: "Staff access is unavailable." }, 503);
@@ -130,6 +138,12 @@ async function staffApi(request, env, pathname) {
     return json(staff, 200, {
       "Set-Cookie": `${cookie}=${access_token}${cookieOptions}; Max-Age=${Math.min(expires_in, 3600)}`,
     });
+  }
+
+  if (pathname === "/api/staff/catalog" && request.method === "GET") {
+    if (!session) return json({ error: "Sign in to view your workspace." }, 401);
+    const result = await supabase(env, "/rest/v1/rpc/uips_workspace_catalog", { token: session });
+    return result.ok ? json(await result.json()) : json({ error: "The workspace is unavailable." }, 503);
   }
 
   if (pathname === "/api/staff/roster" && request.method === "GET") {
@@ -206,7 +220,9 @@ async function staffApi(request, env, pathname) {
     } else if (input?.action === "delete_audio" && uuid.test(input.id ?? "")) {
       result = await deleteAudio(env, call, input.id);
     } else if (input?.action === "admin" && typeof input.operation === "string") {
-      if (input.operation === "generate_codes") result = await generateCodes(env, call, input.data);
+      if (input.operation === "teacher_accounts") result = await call("teacher_accounts");
+      else if (input.operation === "generate_teacher_logins") result = await generateTeacherLogins(env, call, input.data, request.url);
+      else if (input.operation === "generate_codes") result = await generateCodes(env, call, input.data);
       else if (input.operation === "invite_teacher") result = await inviteTeacher(env, call, input.data, request.url);
       else if (input.operation === "configure_rubric") result = await call("configure_rubric", {
         p_exam: input.data?.id, p_rubric: input.data?.rubric,
@@ -227,6 +243,18 @@ async function staffApi(request, env, pathname) {
       session: "Your session expired. Sign in again.",
       finalized: "This mark has been finalized.",
       invalid: "The school records did not accept those values. Check the form and try again.",
+      year_dates: "The academic year end date must be on or after its start date.",
+      year_label: "Enter an academic year label.",
+      year_exists: "This year already exists. Use Edit Dates on its row.",
+      exam_dates: "Enter valid exam times. Closing must be later than opening.",
+      exam_year: "Select an existing academic year.",
+      exam_duration: "Recording limits must be 1 to 360 seconds, with the maximum at least the minimum.",
+      exam_sections: "Choose one or more eligible school sections.",
+      exam_fields: "Check the exam title, term, subject, and maximum mark.",
+      exam_exists: "This year already has an exam for that term and subject.",
+      exam_not_draft: "Only exam drafts can be edited or scheduled.",
+      schedule_dates: "Edit the draft and enter opening and closing times before scheduling.",
+      exam_no_students: "No students are enrolled for the selected year and sections.",
       account: "This email may already have a Supabase account. Ask the portal administrator to verify the account before linking it.",
       retention: "This recording is not eligible for deletion under the school’s retention policy.",
       retake_closed: "A retake can only be opened while the exam is open.",
@@ -267,6 +295,66 @@ function hex(buffer) {
 
 async function setupDigest(token) {
   return `\\x${hex(await crypto.subtle.digest("SHA-256", encoder.encode(token)))}`;
+}
+
+function teacherLoginEmail(value) {
+  const login = value.trim().toLowerCase();
+  return /^[a-z0-9][a-z0-9.-]{2,47}$/.test(login) ? login + "@accounts.uipsspeaks.online" : login;
+}
+
+async function generateTeacherLogins(env, call, data, url) {
+  const accounts = await call("teacher_accounts");
+  if (!Array.isArray(accounts)) return accounts;
+  if (!Array.isArray(data?.ids) || !data.ids.length || data.ids.length > 25 || (data.reset && data.ids.length !== 1)) {
+    return { error: "invalid" };
+  }
+  const output = [];
+  const skipped = [];
+  for (const id of new Set(data.ids)) {
+    const account = accounts.find(entry => entry.id === id);
+    if (!account || (account.status !== "No Login" && !data.reset)) {
+      skipped.push(id);
+      continue;
+    }
+    const username = data.usernames?.[id] || id.toLowerCase();
+    if (!account.email && !account.login && !/^[a-z0-9][a-z0-9.-]{2,47}$/.test(username)) {
+      skipped.push(id);
+      continue;
+    }
+    const email = account.login ?? account.email ?? teacherLoginEmail(username);
+    const password = hex(crypto.getRandomValues(new Uint8Array(16)));
+    let userId;
+    if (account.login) {
+      const linked = await privilegedRpc(env,"linked_teacher",{p_teacher:id});
+      userId = linked.ok && await linked.json();
+      if (!userId || !uuid.test(userId)) { skipped.push(id); continue; }
+    }
+    const response = await fetch(new URL("/auth/v1/admin/users" + (userId ? "/" + userId : ""),env.SUPABASE_URL), {
+      method: userId ? "PUT" : "POST",
+      headers: authAdminHeaders(env),
+      body: JSON.stringify({ ...(userId ? {} : {email,email_confirm:false}),password:hex(crypto.getRandomValues(new Uint8Array(32))) }),
+    });
+    if (!response.ok) { skipped.push(id); continue; }
+    if (!userId) {
+      userId = (await response.json()).id;
+      const link = await privilegedRpc(env,"teacher_login",{p_teacher:id,p_user:userId,p_login:email});
+      if (!link.ok || !(await link.json())) {
+        await fetch(new URL("/auth/v1/admin/users/" + userId,env.SUPABASE_URL),{method:"DELETE",headers:authAdminHeaders(env)});
+        skipped.push(id);
+        continue;
+      }
+    }
+    const claimToken = await teacherPasswordToken(email,password);
+    const issue = await privilegedRpc(env,"issue_teacher_password",{p_user:userId,p_hash:await setupDigest(claimToken)});
+    if (!issue.ok || !(await issue.json())) { skipped.push(id); continue; }
+    const login = email.endsWith("@accounts.uipsspeaks.online") ? email.split("@")[0] : email;
+    output.push({id,login,password,url:new URL("/staff?role=teacher",url).href});
+  }
+  return {credentials:output,skipped};
+}
+
+async function teacherPasswordToken(email,password) {
+  return hex(await crypto.subtle.digest("SHA-256",encoder.encode(JSON.stringify([email,password]))));
 }
 
 async function inviteTeacher(env, call, data, url) {
